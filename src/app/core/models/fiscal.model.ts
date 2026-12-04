@@ -5,6 +5,14 @@ export interface FiscalTransaction {
   localOrderId: string;
   storeCode: string;
   timestamp: number;
+  receiptType?: 'ALP' | 'APY' | 'TPY' | 'TIM';
+  paymentMethod?: 'CASH' | 'CARD_EFTPOS' | 'MIXED';
+  splitDetails?: {
+    cash: number;
+    card: number;
+  };
+  authCode?: string;
+  terminalRrn?: string;
   totalGross: number;
   vatAmounts: {
     rate: number;      // e.g., 24, 13, 6
@@ -24,4 +32,7 @@ export interface FiscalTransaction {
   qrUrl?: string;
   errorMessage?: string;
   retryCount: number;
+  fhmEndpoint?: string;
+  fhmPayloadFormat?: 'json' | 'form';
+  signature?: string;
 }

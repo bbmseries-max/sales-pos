@@ -1,161 +1,174 @@
 <div class="h-full w-full flex flex-col bg-slate-950 text-slate-100 font-sans select-none overflow-hidden relative">
 
   <!-- ================= 1. FIXED TOP HEADER STRIP ================= -->
- <header class="h-14 w-full max-w-full bg-slate-900/95 border-b border-slate-800 shrink-0 px-4 z-30 flex items-center justify-between overflow-x-auto no-scrollbar select-none">
-  
-  <!-- LEFT ZONE: Operational Status & Cashier Tools -->
-  <div class="flex items-center gap-2.5 shrink-0 py-1">
+  <header class="h-13 sm:h-14 w-full max-w-full bg-slate-900/95 border-b border-slate-800 shrink-0 px-3 sm:px-4 z-30 flex items-center justify-between gap-2 select-none">
     
-    <!-- Store Name Badge -->
-    <!-- Store Name Badge -->
-    <div class="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200 flex items-center gap-2">
-      <span>🏪 {{ tenantConfig.activeShop().name }}</span>
+    <!-- LEFT ZONE: Store Status & Essential Sync -->
+    <div class="flex items-center gap-2 min-w-0">
+      <!-- Store Name Badge -->
+      <div class="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200 flex items-center gap-1.5 min-w-0">
+        <span class="truncate max-w-[130px] sm:max-w-none">🏪 {{ tenantConfig.activeShop().name }}</span>
 
-      @if (!tenantConfig.isTenantLoading() && tenantConfig.isSubscriptionValid() && tenantConfig.daysRemaining() !== null && tenantConfig.daysRemaining()! <= 7) {
-        <span class="px-2 py-0.5 rounded-lg bg-amber-950/90 border border-amber-600/60 text-[10px] font-mono font-bold text-amber-300">
-          ⏳ Trial: {{ tenantConfig.daysRemaining() }} ημ.
-        </span>
-      }
+        @if (!tenantConfig.isTenantLoading() && tenantConfig.isSubscriptionValid() && tenantConfig.daysRemaining() !== null && tenantConfig.daysRemaining()! <= 7) {
+          <span class="hidden sm:inline-block px-2 py-0.5 rounded-lg bg-amber-950/90 border border-amber-600/60 text-[10px] font-mono font-bold text-amber-300 shrink-0">
+            ⏳ {{ tenantConfig.daysRemaining() }} ημ.
+          </span>
+        }
 
-      @if (!hasActiveInvoiceSubscription() && !tenantConfig.isTenantLoading()) {
-        <span class="px-2 py-0.5 rounded-lg bg-rose-950/90 border border-rose-700/70 text-[10px] font-mono font-bold text-rose-300">
-          ⚠️ Ανενεργή Συνδρομή Hub
-        </span>
-      }
-    </div>
+        @if (!hasActiveInvoiceSubscription() && !tenantConfig.isTenantLoading()) {
+          <span class="px-1.5 py-0.5 rounded-lg bg-rose-950/90 border border-rose-700/70 text-[10px] font-mono font-bold text-rose-300 shrink-0">
+            ⚠️ Hub
+          </span>
+        }
+      </div>
 
-    <!-- Sync Pill -->
-    <button 
-      type="button"
-      (click)="triggerManualSync()"
-      [disabled]="!syncService.isOnline() || syncService.isSyncing()"
-      class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition shrink-0 whitespace-nowrap cursor-pointer"
-      [ngClass]="{
-        'bg-emerald-950/80 text-emerald-300 border-emerald-800/60': syncService.isOnline() && syncService.pendingCount() === 0,
-        'bg-amber-950/80 text-amber-300 border-amber-800/60': syncService.isOnline() && syncService.pendingCount() > 0,
-        'bg-rose-950/80 text-rose-300 border-rose-800/60': !syncService.isOnline()
-      }">
-      <span class="w-2 h-2 rounded-full" 
-            [ngClass]="syncService.isOnline() ? 'bg-emerald-400' : 'bg-rose-500'"></span>
-      <span>{{ !syncService.isOnline() ? 'Offline' : (syncService.isSyncing() ? 'Sync...' : 'Online') }}</span>
-    </button>
-
-    <!-- Catalog Sync -->
-    <button
-      type="button"
-      (click)="handleForceCatalogPull()"
-      [disabled]="!syncService.isOnline() || syncService.isSyncing()"
-      class="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600/80 hover:bg-indigo-600 text-white flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer">
-      <span>🔄</span>
-      <span>Κατάλογος</span>
-    </button>
-
-    <!-- Price Check (F2) -->
-    <button 
-      type="button"
-      (click)="openPriceCheck()" 
-      class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700/60 flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer">
-      <span>🔍</span>
-      <span>Έλεγχος</span>
-      <span class="text-[9px] bg-slate-700 px-1 rounded text-slate-400">F2</span>
-    </button>
-
-  </div>
-
-  <!-- RIGHT ZONE: Admin Controls + Exit -->
-  <div class="flex items-center gap-2.5 shrink-0 py-1 ml-auto">
-
-    <!-- ADMIN ONLY CONTROLS -->
-    @if (shiftService.isAdmin()) {
-      
-
-      <!-- Warehouse / Inventory -->
+      <!-- Sync Pill -->
       <button 
         type="button"
-        routerLink="/inventory" 
-        class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-xl text-xs font-semibold border border-amber-500/30 flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer">
-        <span>📦</span>
-        <span>Αποθήκη</span>
+        (click)="triggerManualSync()"
+        [disabled]="!syncService.isOnline() || syncService.isSyncing()"
+        class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition shrink-0 cursor-pointer"
+        [ngClass]="{
+          'bg-emerald-950/80 text-emerald-300 border-emerald-800/60': syncService.isOnline() && syncService.pendingCount() === 0,
+          'bg-amber-950/80 text-amber-300 border-amber-800/60': syncService.isOnline() && syncService.pendingCount() > 0,
+          'bg-rose-950/80 text-rose-300 border-rose-800/60': !syncService.isOnline()
+        }">
+        <span class="w-2 h-2 rounded-full" [ngClass]="syncService.isOnline() ? 'bg-emerald-400' : 'bg-rose-500'"></span>
+        <span class="hidden sm:inline">{{ !syncService.isOnline() ? 'Offline' : (syncService.isSyncing() ? 'Sync...' : 'Online') }}</span>
       </button>
 
-      <!-- Shift Handover / Z-Report -->
+      <!-- Desktop-Only Quick Header Tools -->
+      <button
+        type="button"
+        (click)="handleForceCatalogPull()"
+        [disabled]="!syncService.isOnline() || syncService.isSyncing()"
+        class="hidden lg:flex px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600/80 hover:bg-indigo-600 text-white items-center gap-1 shrink-0 cursor-pointer">
+        <span>🔄</span>
+        <span>Κατάλογος</span>
+      </button>
+
       <button 
         type="button"
-        (click)="openShiftHandover()" 
-        class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700/60 flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer">
-        <span>📋</span>
-        <span>Βάρδια</span>
-      </button>
-
-      <!-- Employees Modal -->
-      <button 
-        type="button"
-        (click)="openEmployeeModal()" 
-        class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700/60 flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer">
-        <span>👤</span>
-        <span>Υπάλληλοι</span>
-      </button>
-
-    }
-
-    <!-- Cashier Session Pill & Terminal Lock (Always Visible) -->
-    <div class="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl shrink-0 whitespace-nowrap shadow-sm">
-      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-      <span class="text-xs font-bold text-slate-200">
-        {{ shiftService.currentCashier()?.name || 'Χωρίς Ταμία' }}
-      </span>
-      <span class="text-slate-700">|</span>
-      <button 
-        type="button" 
-        (click)="shiftService.lockTerminal()" 
-        class="text-xs font-mono font-bold text-rose-400 hover:text-rose-300 transition cursor-pointer flex items-center gap-1">
-        <span>🔒</span>
-        <span>Έξοδος</span>
+        (click)="openPriceCheck()" 
+        class="hidden lg:flex px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700/60 items-center gap-1 shrink-0 cursor-pointer">
+        <span>🔍</span>
+        <span>Έλεγχος</span>
+        <span class="text-[9px] bg-slate-700 px-1 rounded text-slate-400">F2</span>
       </button>
     </div>
 
-  </div>
+    <!-- RIGHT ZONE: Desktop Admin Controls + Mobile Tools Drawer Button + Lock -->
+    <div class="flex items-center gap-2 shrink-0">
 
-</header>
+      <!-- DESKTOP ADMIN CONTROLS (Hidden on mobile, accessible via Εργαλεία menu) -->
+      @if (shiftService.isAdmin()) {
+        <button
+          type="button"
+          routerLink="/fiscal-settings"
+          class="hidden lg:flex relative px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-sky-300 rounded-xl text-xs font-semibold border border-sky-500/30 items-center gap-1.5 shrink-0 cursor-pointer"
+        >
+          <span
+            class="w-2 h-2 rounded-full"
+            [class.bg-emerald-400]="fiscalSync.pendingCount() === 0"
+            [class.bg-amber-400]="fiscalSync.pendingCount() > 0"
+          ></span>
+          <span>ΦΗΜ / myDATA</span>
+          @if (fiscalSync.pendingCount() > 0) {
+            <span class="px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500 text-slate-950">
+              {{ fiscalSync.pendingCount() }}
+            </span>
+          }
+        </button>
+
+        <button 
+          type="button"
+          routerLink="/inventory" 
+          class="hidden lg:flex px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-xl text-xs font-semibold border border-amber-500/30 items-center gap-1 shrink-0 cursor-pointer">
+          <span>📦</span>
+          <span>Αποθήκη</span>
+        </button>
+
+        <button 
+          type="button"
+          (click)="openShiftHandover()" 
+          class="hidden lg:flex px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700/60 items-center gap-1 shrink-0 cursor-pointer">
+          <span>📋</span>
+          <span>Βάρδια</span>
+        </button>
+
+        <button 
+          type="button"
+          (click)="openEmployeeModal()" 
+          class="hidden lg:flex px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700/60 items-center gap-1 shrink-0 cursor-pointer">
+          <span>👤</span>
+          <span>Υπάλληλοι</span>
+        </button>
+      }
+
+      <!-- MOBILE TOOLS DRAWER BUTTON (< lg) -->
+      <button
+        type="button"
+        (click)="showMobileToolsMenu.set(true)"
+        class="lg:hidden px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-black text-slate-200 flex items-center gap-1.5 cursor-pointer"
+      >
+        <span>☰</span>
+        <span>Εργαλεία</span>
+      </button>
+
+      <!-- Cashier Session Pill & Terminal Lock -->
+      <div class="flex items-center gap-1.5 sm:gap-2 bg-slate-950 border border-slate-800 px-2.5 sm:px-3 py-1.5 rounded-xl shrink-0 shadow-sm">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="hidden sm:inline text-xs font-bold text-slate-200">
+          {{ shiftService.currentCashier()?.name || 'Ταμίας' }}
+        </span>
+        <span class="hidden sm:inline text-slate-700">|</span>
+        <button 
+          type="button" 
+          (click)="shiftService.lockTerminal()" 
+          class="text-xs font-mono font-bold text-rose-400 hover:text-rose-300 transition cursor-pointer flex items-center gap-1">
+          <span>🔒</span>
+          <span class="hidden sm:inline">Έξοδος</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
 
   <!-- ================= 2. MAIN CASHIER WORKSPACE ================= -->
-  <main class="flex-1 flex flex-col p-3.5 gap-3.5 overflow-hidden min-h-0">
+  <main class="flex-1 flex flex-col p-2.5 sm:p-3.5 gap-2.5 sm:gap-3.5 overflow-hidden min-h-0">
 
-  <!-- FAST CASHIER FUNCTION BAR (All 5 buttons in 1 single line on desktop) -->
-  <div class="w-full grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 shrink-0">
+    <!-- DESKTOP FAST FUNCTION BAR (Hidden on phone < lg) -->
+    <div class="hidden lg:grid w-full grid-cols-5 gap-2.5 shrink-0">
       <button 
-  type="button" 
-  (click)="showCustomerHubModal.set(true)"
-  class="h-14 px-4 rounded-2xl bg-gradient-to-r from-amber-950/80 to-slate-900 border-2 border-amber-700/50 hover:border-amber-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md">
-  <div class="flex items-center gap-3">
-    <span class="text-xl">👥</span>
-    <div class="text-left">
-      <span class="text-xs font-black uppercase tracking-wider block text-slate-100">Πελάτες &amp; Τεφτέρι</span>
-      <span class="text-[10px] font-mono text-slate-400">Loyalty &amp; Βερεσέ</span>
-    </div>
-  </div>
-</button>
-
-<!-- 2. Invoice / Timologio A4 Button -->
-    <button 
-      type="button" 
-      (click)="printCurrentOrLastInvoice()"
-      class="h-14 px-4 rounded-2xl bg-gradient-to-r from-amber-950/80 to-slate-900 border-2 border-amber-700/50 hover:border-amber-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md">
-      <div class="flex items-center gap-3 min-w-0">
-        <span class="text-xl">📄</span>
-        <div class="text-left min-w-0">
-          <span class="text-xs font-black uppercase tracking-wider block text-slate-100 truncate">Τιμολόγιο A4</span>
-          <span class="text-[10px] font-mono text-amber-400 block truncate">myDATA QR &amp; ΔΑ</span>
+        type="button" 
+        (click)="showCustomerHubModal.set(true)"
+        class="h-14 px-4 rounded-2xl bg-gradient-to-r from-amber-950/80 to-slate-900 border-2 border-amber-700/50 hover:border-amber-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md">
+        <div class="flex items-center gap-3">
+          <span class="text-xl">👥</span>
+          <div class="text-left">
+            <span class="text-xs font-black uppercase tracking-wider block text-slate-100">Πελάτες &amp; Τεφτέρι</span>
+            <span class="text-[10px] font-mono text-slate-400">Loyalty &amp; Βερεσέ</span>
+          </div>
         </div>
-      </div>
-    </button>
+      </button>
 
-      <!-- 1. Έλεγχος Τιμής [F2] -->
+      <button 
+        type="button" 
+        (click)="openInvoiceBridgeSelector()"
+        class="h-14 px-4 rounded-2xl bg-gradient-to-r from-amber-950/80 to-slate-900 border-2 border-amber-700/50 hover:border-amber-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="text-xl">📄</span>
+          <div class="text-left min-w-0">
+            <span class="text-xs font-black uppercase tracking-wider block text-slate-100 truncate">Τιμολόγιο / Δ.Α.</span>
+            <span class="text-[10px] font-mono text-amber-400 block truncate">1.1 • 9.3 • 10.1 Bridge</span>
+          </div>
+        </div>
+      </button>
+
       <button 
         type="button" 
         (click)="openPriceCheck()"
-        class="h-14 px-4 rounded-2xl bg-gradient-to-r from-sky-950/80 to-slate-900 border-2 border-sky-700/50 hover:border-sky-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md"
-      >
+        class="h-14 px-4 rounded-2xl bg-gradient-to-r from-sky-950/80 to-slate-900 border-2 border-sky-700/50 hover:border-sky-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md">
         <div class="flex items-center gap-3">
           <span class="text-xl">🔍</span>
           <div class="text-left">
@@ -165,23 +178,6 @@
         </div>
       </button>
 
-      <!-- 2. Shelf Labels 
-      <button 
-        type="button" 
-        (click)="navigateToLabels()"
-        class="h-14 px-4 rounded-2xl bg-gradient-to-r from-amber-950/80 to-slate-900 border-2 border-amber-700/50 hover:border-amber-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md"
-      >
-        <div class="flex items-center gap-3">
-          <span class="text-xl">🏷️</span>
-          <div class="text-left">
-            <span class="text-xs font-black uppercase tracking-wider block text-slate-100">Ετικέτες Ραφιού</span>
-            <span class="text-[10px] font-mono text-slate-400">Print Tags</span>
-          </div>
-        </div>
-      </button>
-    -->
-
-      <!-- 3. Cash Drawer Movements -->
       <button 
         type="button" 
         (click)="showCashDrawerModal.set(true)"
@@ -195,12 +191,10 @@
         </div>
       </button>
 
-      <!-- 4. Hold / Recall Ticket -->
       <button 
         type="button" 
         (click)="toggleHoldTicket()"
-        class="h-14 px-4 rounded-2xl bg-gradient-to-r from-violet-950/80 to-slate-900 border-2 border-violet-700/50 hover:border-violet-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md"
-      >
+        class="h-14 px-4 rounded-2xl bg-gradient-to-r from-violet-950/80 to-slate-900 border-2 border-violet-700/50 hover:border-violet-400 text-slate-100 transition-all cursor-pointer flex items-center justify-between shadow-md">
         <div class="flex items-center gap-3">
           <span class="text-xl">📌</span>
           <div class="text-left">
@@ -215,79 +209,85 @@
       </button>
     </div>
 
+    <!-- MOBILE TAB SEGMENT CONTROL (Shown only on phone/tablet < lg) -->
+    <div class="lg:hidden grid grid-cols-2 gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-2xl shrink-0">
+      <button
+        type="button"
+        (click)="mobileActiveTab.set('SCAN'); focusBarcodeInput()"
+        class="h-10 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer"
+        [class.bg-emerald-500]="mobileActiveTab() === 'SCAN'"
+        [class.text-slate-950]="mobileActiveTab() === 'SCAN'"
+        [class.text-slate-400]="mobileActiveTab() !== 'SCAN'"
+      >
+        <span>🔎 Σκανάρισμα</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="mobileActiveTab.set('CART')"
+        class="h-10 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer"
+        [class.bg-emerald-500]="mobileActiveTab() === 'CART'"
+        [class.text-slate-950]="mobileActiveTab() === 'CART'"
+        [class.text-slate-400]="mobileActiveTab() !== 'CART'"
+      >
+        <span>🛒 Καλάθι</span>
+        <span
+          class="px-2 py-0.5 rounded-full text-[11px] font-mono font-black"
+          [class.bg-slate-950]="mobileActiveTab() === 'CART'"
+          [class.text-emerald-400]="mobileActiveTab() === 'CART'"
+          [class.bg-slate-800]="mobileActiveTab() !== 'CART'"
+          [class.text-slate-200]="mobileActiveTab() !== 'CART'"
+        >
+          {{ cart.items().length }}
+        </span>
+      </button>
+    </div>
+
     <!-- SPLIT WORKSPACE: BASKET (LEFT 5 COLS) + CATALOG/SEARCH (RIGHT 7 COLS) -->
-    <div class="flex-1 grid grid-cols-12 gap-4 overflow-hidden min-h-0">
+    <div class="flex-1 grid grid-cols-12 gap-3 sm:gap-4 overflow-hidden min-h-0">
       
-      <!-- LEFT: ACTIVE CART & CHECKOUT -->
-      <section class="col-span-12 lg:col-span-5 h-full max-h-full flex flex-col justify-between bg-slate-900/70 border border-slate-800 rounded-3xl p-4 shadow-xl overflow-hidden min-h-0">
-        
+      <!-- LEFT: ACTIVE CART & CHECKOUT (Visible on lg OR when mobileActiveTab === 'CART') -->
+      <section
+        class="col-span-12 lg:col-span-5 h-full max-h-full flex-col justify-between bg-slate-900/70 border border-slate-800 rounded-3xl p-3 sm:p-4 shadow-xl overflow-hidden min-h-0"
+        [class.flex]="mobileActiveTab() === 'CART'"
+        [class.hidden]="mobileActiveTab() !== 'CART'"
+        [class.lg:flex]="true"
+      >
         <!-- Top Cart Bar -->
-        <div class="flex justify-between items-center pb-2.5 border-b border-slate-800 shrink-0">
+        <div class="flex justify-between items-center pb-2 border-b border-slate-800 shrink-0">
           <div class="flex items-center gap-2">
-            <span class="text-sm font-black uppercase tracking-wider text-slate-200">🛒 Καλάθι Αγορών</span>
+            <span class="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200">🛒 Καλάθι</span>
             <span class="text-xs font-mono px-2 py-0.5 bg-slate-800 text-emerald-400 rounded-md font-bold">
               {{ cart.items().length }}
             </span>
           </div>
-          <button 
-            type="button" 
-            (click)="cart.clear()" 
-            [disabled]="cart.items().length === 0"
-            class="text-xs font-mono text-slate-400 hover:text-rose-400 disabled:opacity-30 cursor-pointer transition"
-          >
-            Καθαρισμός
-          </button>
-        </div>
-
-        <!-- Loyalty Customer Banner -->
-        <div class="my-2 p-2.5 rounded-2xl border transition-all"
-             [class.bg-slate-950]="!loyaltyService.activeCustomer()"
-             [class.border-slate-800]="!loyaltyService.activeCustomer()"
-             [class.bg-amber-950/30]="loyaltyService.activeCustomer()"
-             [class.border-amber-500/50]="loyaltyService.activeCustomer()">
-          
-          @if (loyaltyService.activeCustomer(); as cust) {
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0">★</span>
-                <div class="min-w-0">
-                  <span class="text-xs font-black text-slate-100 block truncate">{{ cust.name }}</span>
-                  <span class="text-[10px] font-mono text-amber-400 font-bold">
-                    {{ cust.phone }} • {{ cust.loyaltyPoints }} Πόντοι (€{{ (cust.loyaltyPoints * loyaltyService.pointDiscountValue).toFixed(2) }})
-                  </span>
-                </div>
-              </div>
-              <button 
-                type="button" 
-                (click)="loyaltyService.clearActiveCustomer()" 
-                class="text-slate-500 hover:text-rose-400 text-xs font-bold px-2 py-1 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-          } @else {
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              (click)="showCustomerHubModal.set(true)"
+              class="text-xs font-mono font-bold text-amber-400 hover:text-amber-300 cursor-pointer"
+            >
+              {{ activeCustomer() ? ('👤 ' + activeCustomer()!.name) : '+ Πελάτης / ΑΦΜ' }}
+            </button>
             <button 
               type="button" 
-              (click)="openCustomerModal()" 
-              class="w-full h-8 flex items-center justify-between text-xs font-mono font-bold text-slate-400 hover:text-amber-300 transition cursor-pointer"
+              (click)="cart.clear()" 
+              [disabled]="cart.items().length === 0"
+              class="text-xs font-mono text-slate-400 hover:text-rose-400 disabled:opacity-30 cursor-pointer transition"
             >
-              <div class="flex items-center gap-2">
-                <span>👤</span>
-                <span>Αναζήτηση Πελάτη / Loyalty Phone</span>
-              </div>
-              <span class="text-amber-400 text-xs">+ Σύνδεση</span>
+              Καθαρισμός
             </button>
-          }
+          </div>
         </div>
 
         <!-- Cart Scrollable Item List -->
-        <div class="flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 min-h-0 scrollbar-thin">
+        <div class="flex-1 overflow-y-auto my-2 space-y-2 pr-0.5 min-h-0 scrollbar-thin">
           @for (item of cart.items(); track (item.product.id || item.product.barcode)) {
-            <div class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 hover:border-slate-700 transition gap-3">
+            <div class="flex items-center justify-between p-2.5 sm:p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 gap-2 sm:gap-3">
               
-              <!-- Thumbnail & Title -->
-              <div class="flex items-center gap-3 min-w-0 flex-1">
-                <div class="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+              <!-- Thumbnail (hidden on very narrow screens) & Title -->
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <div class="hidden sm:flex w-11 h-11 rounded-xl bg-slate-900 border border-slate-800 p-1 items-center justify-center shrink-0">
                   <img 
                     [src]="catalogService.getProductImageUrl(item.product)" 
                     (error)="onImageError($event)" 
@@ -297,11 +297,11 @@
                 </div>
 
                 <div class="min-w-0 flex-1">
-                  <span class="text-base font-extrabold text-white block truncate leading-snug">
+                  <span class="text-sm sm:text-base font-extrabold text-white block truncate leading-snug">
                     {{ item.product.name }}
                   </span>
 
-                  <div class="flex flex-wrap items-center gap-2 mt-1">
+                  <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                     <span class="text-xs font-mono text-slate-400 font-semibold">
                       @if (item.product.isWeighted) {
                         <span>{{ item.quantity.toFixed(3) }} kg × €{{ (item.product.price || 0).toFixed(2) }}</span>
@@ -313,7 +313,7 @@
                     <button 
                       type="button" 
                       (click)="openItemDiscountModal(item)" 
-                      class="text-[10px] font-mono px-1.5 py-0.5 rounded border transition cursor-pointer"
+                      class="text-[10px] font-mono px-1.5 py-0.5 rounded border cursor-pointer"
                       [class.bg-amber-950]="(item.discountPercent || 0) > 0"
                       [class.text-amber-400]="(item.discountPercent || 0) > 0"
                       [class.border-amber-700]="(item.discountPercent || 0) > 0"
@@ -321,21 +321,8 @@
                       [class.text-slate-400]="!(item.discountPercent || 0)"
                       [class.border-slate-700]="!(item.discountPercent || 0)"
                     >
-                      {{ (item.discountPercent || 0) > 0 ? ('-' + item.discountPercent + '%') : '% Έκπτωση' }}
+                      {{ (item.discountPercent || 0) > 0 ? ('-' + item.discountPercent + '%') : '% Έκπτ.' }}
                     </button>
-
-                    <!-- Expiration Alert Badge -->
-                    @if (item.product.expire) {
-                      @if (checkExpiryStatus(item.product.expire) === 'EXPIRED') {
-                        <span class="text-[10px] font-black font-mono bg-rose-950 text-rose-300 border border-rose-800 px-1.5 py-0.5 rounded">
-                          ⛔ ΛΗΞΑΝ ({{ item.product.expire }})
-                        </span>
-                      } @else if (checkExpiryStatus(item.product.expire) === 'WARNING') {
-                        <span class="text-[10px] font-bold font-mono bg-amber-950 text-amber-300 border border-amber-800 px-1.5 py-0.5 rounded">
-                          ⏰ Λήγει: {{ item.product.expire }}
-                        </span>
-                      }
-                    }
                   </div>
                 </div>
               </div>
@@ -345,11 +332,11 @@
                 <button 
                   type="button" 
                   (click)="cart.decreaseQuantity(item.product.id || item.product.barcode)" 
-                  class="w-9 h-9 flex items-center justify-center text-slate-200 hover:bg-slate-800 font-mono font-black text-base cursor-pointer"
+                  class="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center text-slate-200 hover:bg-slate-800 font-mono font-black text-base cursor-pointer"
                 >
                   -
                 </button>
-                <span class="w-12 text-center text-xs font-mono font-black text-emerald-400">
+                <span class="w-10 sm:w-12 text-center text-xs font-mono font-black text-emerald-400">
                   @if (item.product.isWeighted) {
                     {{ item.quantity.toFixed(3) }}
                   } @else {
@@ -359,14 +346,14 @@
                 <button 
                   type="button" 
                   (click)="cart.increaseQuantity(item.product.id || item.product.barcode)" 
-                  class="w-9 h-9 flex items-center justify-center text-slate-200 hover:bg-slate-800 font-mono font-black text-base cursor-pointer"
+                  class="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center text-slate-200 hover:bg-slate-800 font-mono font-black text-base cursor-pointer"
                 >
                   +
                 </button>
               </div>
 
               <!-- Line Total -->
-              <span class="w-20 text-right font-mono font-black text-base text-emerald-400 shrink-0">
+              <span class="w-16 sm:w-20 text-right font-mono font-black text-sm sm:text-base text-emerald-400 shrink-0">
                 €{{ ((item.product.price || 0) * item.quantity).toFixed(2) }}
               </span>
             </div>
@@ -374,13 +361,19 @@
             <div class="h-full flex flex-col items-center justify-center text-slate-600 gap-2 py-8">
               <span class="text-4xl">🛒</span>
               <span class="text-xs font-mono uppercase tracking-widest">Το καλάθι είναι άδειο</span>
-              <span class="text-xs text-slate-500">Σκανάρετε barcode ή επιλέξτε προϊόντα</span>
+              <button
+                type="button"
+                (click)="mobileActiveTab.set('SCAN'); focusBarcodeInput()"
+                class="lg:hidden mt-2 px-4 py-2 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold"
+              >
+                + Προσθήκη Προϊόντων
+              </button>
             </div>
           }
         </div>
 
-        <!-- Checkout Bottom Summary & Pay Button -->
-        <div class="pt-3 border-t border-slate-800 space-y-2.5 shrink-0 bg-slate-900/90">
+        <!-- Desktop Checkout Bottom Summary & Pay Button -->
+        <div class="hidden lg:block pt-3 border-t border-slate-800 space-y-2.5 shrink-0 bg-slate-900/90">
           <div class="space-y-0.5 text-xs font-mono">
             <div class="flex justify-between text-slate-400 text-xs">
               <span>Καθαρή Αξία:</span>
@@ -396,38 +389,23 @@
             </div>
           </div>
 
-          <!-- DISCOUNT BUTTON -->
           <button 
             type="button" 
             (click)="openCartDiscountModal()" 
             [disabled]="cart.items().length === 0"
-            class="w-full h-10 px-4 rounded-xl border-2 font-mono font-black text-xs transition-all flex items-center justify-between cursor-pointer disabled:opacity-40 disabled:pointer-events-none active:scale-[0.99] shadow-md"
-            [class.bg-gradient-to-r]="true"
-            [class.from-amber-950]="cart.cartDiscountPercent() > 0"
-            [class.to-slate-900]="cart.cartDiscountPercent() > 0"
-            [class.border-amber-500]="cart.cartDiscountPercent() > 0"
-            [class.text-amber-300]="cart.cartDiscountPercent() > 0"
-            [class.from-slate-950]="cart.cartDiscountPercent() === 0"
-            [class.to-slate-900]="cart.cartDiscountPercent() === 0"
-            [class.border-slate-700]="cart.cartDiscountPercent() === 0"
-            [class.text-slate-300]="cart.cartDiscountPercent() === 0"
-            [class.hover:border-amber-400]="true"
+            class="w-full h-10 px-4 rounded-xl border-2 border-slate-700 hover:border-amber-400 bg-slate-950 text-slate-300 font-mono font-black text-xs transition-all flex items-center justify-between cursor-pointer disabled:opacity-40"
           >
-            <div class="flex items-center gap-2">
-              <span class="text-base">🏷️</span>
-              <span class="uppercase tracking-wider">ΕΚΠΤΩΣΗ ΚΑΛΑΘΙΟΥ</span>
-            </div>
-            <span class="px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 text-amber-400 font-bold">
+            <span>🏷️ ΕΚΠΤΩΣΗ ΚΑΛΑΘΙΟΥ</span>
+            <span class="text-amber-400">
               {{ cart.cartDiscountPercent() > 0 ? ('-' + cart.cartDiscountPercent() + '%') : '+ Προσθήκη' }}
             </span>
           </button>
 
-          <!-- Checkout Button -->
           <button 
             type="button" 
             (click)="openPayment()" 
             [disabled]="cart.items().length === 0"
-            class="w-full h-14 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none text-slate-950 font-black text-base rounded-2xl transition flex items-center justify-between px-5 cursor-pointer shadow-xl shadow-emerald-500/20"
+            class="w-full h-14 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-40 text-slate-950 font-black text-base rounded-2xl transition flex items-center justify-between px-5 cursor-pointer shadow-xl shadow-emerald-500/20"
           >
             <div class="flex items-center gap-2">
               <span class="text-xl">💳</span>
@@ -436,22 +414,25 @@
             <span class="font-mono text-xl font-black">€{{ cart.grandTotal().toFixed(2) }}</span>
           </button>
         </div>
-
       </section>
 
-      <!-- RIGHT: SEARCH & TOUCH PRODUCT GRID -->
-      <section class="col-span-12 lg:col-span-7 flex flex-col bg-slate-900/60 border border-slate-800 rounded-3xl p-4 shadow-xl overflow-hidden min-h-0">
-        
-        <!-- Large Scanner & Live Search Input -->
-        <div class="relative mb-3.5 shrink-0">
+      <!-- RIGHT: SEARCH & TOUCH PRODUCT GRID (Visible on lg OR when mobileActiveTab === 'SCAN') -->
+      <section
+        class="col-span-12 lg:col-span-7 flex-col bg-slate-900/60 border border-slate-800 rounded-3xl p-3 sm:p-4 shadow-xl overflow-hidden min-h-0"
+        [class.flex]="mobileActiveTab() === 'SCAN'"
+        [class.hidden]="mobileActiveTab() !== 'SCAN'"
+        [class.lg:flex]="true"
+      >
+        <!-- Compact Mobile-Friendly Scanner & Live Search Input -->
+        <div class="relative mb-3 shrink-0">
           <input 
             #barcodeInput
             type="text" 
             [ngModel]="searchQuery()" 
             (ngModelChange)="onSearch($event)" 
             (keydown.enter)="$event.preventDefault(); onSearchEnter()" 
-            placeholder="🔎 Σκανάρετε barcode ή αναζητήστε είδος [F2]..."
-            class="w-full h-20 bg-slate-950 border-2 border-slate-700 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/20 rounded-3xl px-6 text-xl font-mono font-black text-slate-100 placeholder-slate-500 focus:outline-none transition-all duration-150 shadow-2xl tracking-wide"
+            placeholder="🔎 Barcode ή αναζήτηση είδους..."
+            class="w-full h-13 sm:h-16 lg:h-20 bg-slate-950 border-2 border-slate-700 focus:border-emerald-400 rounded-2xl lg:rounded-3xl px-4 sm:px-6 text-base sm:text-xl font-mono font-black text-slate-100 placeholder-slate-500 focus:outline-none transition-all shadow-xl"
             autofocus
           />
           
@@ -459,8 +440,7 @@
             <button 
               type="button" 
               (click)="searchQuery.set(''); searchResults.set([]); focusBarcodeInput()" 
-              class="absolute right-5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-sm flex items-center justify-center transition cursor-pointer"
-              title="Καθαρισμός"
+              class="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm flex items-center justify-center cursor-pointer"
             >
               ✕
             </button>
@@ -468,20 +448,20 @@
         </div>
 
         <!-- Catalog / Search Grid Area -->
-        <div class="flex-1 overflow-y-auto pr-1 min-h-0 scrollbar-thin">
+        <div class="flex-1 overflow-y-auto pr-0.5 min-h-0 scrollbar-thin">
           
           <!-- 1. Search Results -->
           @if (searchResults().length > 0) {
             <div class="mb-4">
-              <h4 class="text-xs font-black text-slate-400 uppercase tracking-wider mb-2.5">Αποτελέσματα Αναζήτησης</h4>
-              <div class="grid grid-cols-2 md:grid-cols-3 gap-3.5">
+              <h4 class="text-xs font-black text-slate-400 uppercase tracking-wider mb-2">Αποτελέσματα Αναζήτησης</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3.5">
                 @for (prod of searchResults(); track prod.id) {
                   <button 
                     type="button" 
                     (click)="selectProduct(prod)" 
-                    class="h-28 p-3 bg-slate-900 hover:bg-slate-850 active:scale-95 border-2 border-slate-800 hover:border-emerald-500 rounded-2xl flex items-center gap-3.5 text-left transition-all cursor-pointer shadow-lg group relative overflow-hidden"
+                    class="h-22 sm:h-28 p-2.5 sm:p-3 bg-slate-900 active:scale-95 border-2 border-slate-800 hover:border-emerald-500 rounded-2xl flex items-center gap-3 text-left transition-all cursor-pointer shadow-md"
                   >
-                    <div class="w-20 h-20 rounded-xl bg-slate-950 border border-slate-800 p-1.5 flex items-center justify-center shrink-0 shadow-inner">
+                    <div class="w-14 h-14 sm:w-20 sm:h-20 rounded-xl bg-slate-950 border border-slate-800 p-1 flex items-center justify-center shrink-0">
                       <img 
                         [src]="catalogService.getProductImageUrl(prod)" 
                         (error)="onImageError($event)" 
@@ -489,28 +469,13 @@
                         class="w-full h-full object-contain"
                       />
                     </div>
-
                     <div class="flex-1 min-w-0 flex flex-col justify-between h-full py-0.5">
-                      <div>
-                        <span class="text-base font-black text-white group-hover:text-emerald-300 line-clamp-2 leading-tight block">
-                          {{ prod.name }}
-                        </span>
-                        <span class="text-xs font-mono text-slate-400 font-semibold block mt-0.5 truncate">
-                          {{ prod.categoryName || 'Γενικά' }}
-                        </span>
-                      </div>
-
+                      <span class="text-sm sm:text-base font-black text-white line-clamp-2 leading-tight block">
+                        {{ prod.name }}
+                      </span>
                       <div class="flex justify-between items-end pt-1 border-t border-slate-800/80 w-full">
-                        <div class="flex items-center gap-1.5">
-                          <span class="text-xs font-mono text-slate-500">{{ prod.barcode || '—' }}</span>
-                          @if (prod.isWeighted) {
-                            <span class="text-[10px] bg-amber-950 text-amber-400 border border-amber-800 font-bold px-1.5 py-0.2 rounded font-mono">
-                              KG
-                            </span>
-                          }
-                        </div>
-                        
-                        <span class="text-xl font-mono font-black text-emerald-400 leading-none">
+                        <span class="text-[11px] font-mono text-slate-500 truncate">{{ prod.barcode || '—' }}</span>
+                        <span class="text-base sm:text-xl font-mono font-black text-emerald-400 leading-none">
                           €{{ (prod.price || 0).toFixed(2) }}
                         </span>
                       </div>
@@ -523,19 +488,19 @@
 
           <!-- 2. Fast-Tap Favorites -->
           <div>
-            <div class="flex justify-between items-center mb-2.5">
-              <h4 class="text-xs font-black text-slate-400 uppercase tracking-wider">📌 Fast-Tap Favorites</h4>
-              <span class="text-xs font-mono text-slate-500">{{ pinnedProducts().length }} Προϊόντα</span>
+            <div class="flex justify-between items-center mb-2">
+              <h4 class="text-xs font-black text-slate-400 uppercase tracking-wider">📌 Προϊόντα</h4>
+              <span class="text-xs font-mono text-slate-500">{{ pinnedProducts().length }} είδη</span>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3">
               @for (prod of pinnedProducts(); track prod.id) {
                 <button 
                   type="button" 
                   (click)="selectProduct(prod)" 
-                  class="h-28 p-3 bg-slate-900 hover:bg-slate-850 active:scale-95 border-2 border-slate-800 hover:border-emerald-500/80 rounded-2xl flex items-center gap-3.5 text-left transition-all cursor-pointer shadow-lg group relative overflow-hidden"
+                  class="h-22 sm:h-28 p-2.5 sm:p-3 bg-slate-900 active:scale-95 border-2 border-slate-800 hover:border-emerald-500/80 rounded-2xl flex items-center gap-3 text-left transition-all cursor-pointer shadow-md"
                 >
-                  <div class="w-20 h-20 rounded-xl bg-slate-950 border border-slate-800 p-1.5 flex items-center justify-center shrink-0 shadow-inner">
+                  <div class="w-14 h-14 sm:w-20 sm:h-20 rounded-xl bg-slate-950 border border-slate-800 p-1 flex items-center justify-center shrink-0">
                     <img 
                       [src]="catalogService.getProductImageUrl(prod)" 
                       (error)="onImageError($event)" 
@@ -543,28 +508,13 @@
                       class="w-full h-full object-contain"
                     />
                   </div>
-
                   <div class="flex-1 min-w-0 flex flex-col justify-between h-full py-0.5">
-                    <div>
-                      <span class="text-base font-black text-white group-hover:text-emerald-300 line-clamp-2 leading-tight block">
-                        {{ prod.name }}
-                      </span>
-                      <span class="text-xs font-mono text-slate-400 font-semibold block mt-0.5 truncate">
-                        {{ prod.categoryName || 'Γενικά' }}
-                      </span>
-                    </div>
-
+                    <span class="text-sm sm:text-base font-black text-white line-clamp-2 leading-tight block">
+                      {{ prod.name }}
+                    </span>
                     <div class="flex justify-between items-end pt-1 border-t border-slate-800/80 w-full">
-                      <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-mono text-slate-500">{{ prod.barcode || '—' }}</span>
-                        @if (prod.isWeighted) {
-                          <span class="text-[10px] bg-amber-950 text-amber-400 border border-amber-800 font-bold px-1.5 py-0.2 rounded font-mono">
-                            KG
-                          </span>
-                        }
-                      </div>
-                      
-                      <span class="text-xl font-mono font-black text-emerald-400 leading-none">
+                      <span class="text-[11px] font-mono text-slate-500 truncate">{{ prod.barcode || '—' }}</span>
+                      <span class="text-base sm:text-xl font-mono font-black text-emerald-400 leading-none">
                         €{{ (prod.price || 0).toFixed(2) }}
                       </span>
                     </div>
@@ -575,15 +525,36 @@
           </div>
 
         </div>
-
       </section>
 
+    </div>
+
+    <!-- STICKY MOBILE BOTTOM ACTION BAR (< lg): Pay + 1.1/9.3/10.1 Bridge -->
+    <div class="lg:hidden grid grid-cols-12 gap-2 pt-1 shrink-0">
+      <button
+        type="button"
+        (click)="openInvoiceBridgeSelector()"
+        [disabled]="cart.items().length === 0"
+        class="col-span-5 h-13 px-3 rounded-2xl bg-amber-950/90 border-2 border-amber-600/60 disabled:opacity-40 text-amber-300 font-black text-xs uppercase tracking-wider flex flex-col items-center justify-center cursor-pointer active:scale-95"
+      >
+        <span>📄 Τιμολ. / Δ.Α.</span>
+        <span class="text-[9px] font-mono text-amber-400/80">1.1 • 9.3 • 10.1</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="openPayment()"
+        [disabled]="cart.items().length === 0"
+        class="col-span-7 h-13 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-between cursor-pointer active:scale-95 shadow-lg shadow-emerald-500/20"
+      >
+        <span>💳 ΠΛΗΡΩΜΗ</span>
+        <span class="font-mono text-base font-black">€{{ cart.grandTotal().toFixed(2) }}</span>
+      </button>
     </div>
 
   </main>
 
 </div>
-
 <!-- ================= 3. MODALS & OVERLAYS ================= -->
 
 <!-- Payment Modal (Single, Clean Instance) -->
@@ -741,6 +712,99 @@
       >
         Ενεργοποίηση Συνδρομής • maranth.gr
       </a>
+    </div>
+  </div>
+}
+
+<!-- INVOICE PRO BRIDGE DOCUMENT TYPE SELECTOR MODAL -->
+@if (showInvoiceBridgeModal()) {
+  <div
+    class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 select-none"
+    (click)="showInvoiceBridgeModal.set(false)"
+  >
+    <div
+      class="bg-slate-900 border-2 border-slate-700 rounded-3xl w-full max-w-md p-6 space-y-4 shadow-2xl"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h3 class="text-sm font-black text-amber-400 uppercase tracking-wider">
+            Αποστολή Καλαθιού στο Invoice Pro
+          </h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">
+            Επιλέξτε τύπο παραστατικού myDATA ({{ cart.items().length }} είδη)
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="showInvoiceBridgeModal.set(false)"
+          class="text-slate-400 hover:text-white text-lg font-mono cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="space-y-2.5">
+        <!-- 1.1 Sales Invoice -->
+        <button
+          type="button"
+          (click)="confirmBridgeDocument('1.1', 1)"
+          class="w-full p-3.5 rounded-2xl bg-slate-950 hover:bg-indigo-950/60 border border-slate-800 hover:border-indigo-500 text-left transition cursor-pointer flex items-center justify-between gap-3"
+        >
+          <div>
+            <div class="text-xs font-black text-white">1.1 — Τιμολόγιο Πώλησης (B2B)</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">
+              Χονδρική πώληση ή Van Sales με τιμές &amp; ΦΠΑ
+            </div>
+          </div>
+          <span class="px-2 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 font-mono text-xs font-bold">1.1</span>
+        </button>
+
+        <!-- 9.3 Delivery Note (Sale / Dispatch) -->
+        <button
+          type="button"
+          (click)="confirmBridgeDocument('9.3', 1)"
+          class="w-full p-3.5 rounded-2xl bg-slate-950 hover:bg-amber-950/60 border border-slate-800 hover:border-amber-500 text-left transition cursor-pointer flex items-center justify-between gap-3"
+        >
+          <div>
+            <div class="text-xs font-black text-white">9.3 — Δελτίο Αποστολής (Διακίνηση)</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">
+              Αποστολή εμπορευμάτων σε πελάτη (0,00 € • Direct myDATA)
+            </div>
+          </div>
+          <span class="px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-mono text-xs font-bold">9.3</span>
+        </button>
+
+        <!-- 9.3 Return to Supplier -->
+        <button
+          type="button"
+          (click)="confirmBridgeDocument('9.3', 5)"
+          class="w-full p-3.5 rounded-2xl bg-slate-950 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500 text-left transition cursor-pointer flex items-center justify-between gap-3"
+        >
+          <div>
+            <div class="text-xs font-black text-white">9.3 — Επιστροφή σε Προμηθευτή</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">
+              Δελτίο επιστροφής εμπορευμάτων (Σκοπός 5 • Direct myDATA)
+            </div>
+          </div>
+          <span class="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300 font-mono text-xs font-bold">9.3</span>
+        </button>
+
+        <!-- 10.1 Quantitative Receipt Note -->
+        <button
+          type="button"
+          (click)="confirmBridgeDocument('10.1', 1)"
+          class="w-full p-3.5 rounded-2xl bg-slate-950 hover:bg-emerald-950/50 border border-slate-800 hover:border-emerald-500 text-left transition cursor-pointer flex items-center justify-between gap-3"
+        >
+          <div>
+            <div class="text-xs font-black text-white">10.1 — Δελτίο Ποσοτικής Παραλαβής</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">
+              Επιβεβαίωση παραλαβής ποσοτήτων αποθήκης (0,00 €)
+            </div>
+          </div>
+          <span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs font-bold">10.1</span>
+        </button>
+      </div>
     </div>
   </div>
 }

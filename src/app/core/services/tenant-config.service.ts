@@ -1,8 +1,8 @@
 import { Injectable, signal, computed, inject, OnDestroy } from '@angular/core';
 import { Firestore, doc, onSnapshot, setDoc, Unsubscribe } from '@angular/fire/firestore';
 import { sha256Pin } from '../utils/crypto.utils';
+import { FiscalMode } from '../models/fiscal.model';
 
-export type FiscalMode = 'FHM' | 'PROVIDER' | 'NONE';
 export type SubscriptionTier =
   | 'PUBLIC_DEMO_7D'
   | 'TRIAL'
@@ -44,6 +44,7 @@ export interface ShopInfo {
   isActive?: boolean;
   fiscalMode?: FiscalMode;
   fhmEndpoint?: string;
+  fhmPayloadFormat?: 'json' | 'form';
   providerApiKey?: string;
   subscription?: ShopSubscription;
   [key: string]: any;
@@ -418,6 +419,7 @@ export class TenantConfigService implements OnDestroy {
       isActive: shop.isActive !== false,
       fiscalMode: shop.fiscalMode,
       fhmEndpoint: shop.fhmEndpoint,
+      fhmPayloadFormat: shop.fhmPayloadFormat,
       providerApiKey: shop.providerApiKey,
       subscription: shop.subscription
     };

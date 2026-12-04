@@ -10,7 +10,10 @@ import {
   ElementRef, 
   HostListener 
 } from '@angular/core';
-//import { printA4InvoiceDocument } from '../../core/utils/invoice-a4-print.util';
+import { FiscalSyncService } from '../../core/services/fiscal-sync.service';
+import { EftTerminalService } from '../../core/services/eft-terminal.service';
+import { ReceiptPrinterService } from '../../core/services/receipt-printer.service';
+import { FiscalTransaction } from '../../core/models/fiscal.model';
 import { PosCustomerHubModalComponent, DebitRepaymentEvent } from './components/pos-customer-hub-modal/pos-customer-hub-modal.component';
 import { PosExpiredModalComponent, ExpiredResolutionEvent } from './components/pos-expired-modal/pos-expired-modal.component';
 import { PosOutOfStockModalComponent } from './components/pos-out-of-stock-modal/pos-out-of-stock-modal.component';
@@ -114,6 +117,9 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   public syncService = inject(SyncService);
   private storageQuotaService = inject(StorageQuotaService);
   private router = inject(Router);
+  public fiscalSync = inject(FiscalSyncService);
+  public eftTerminal = inject(EftTerminalService);
+  public receiptPrinter = inject(ReceiptPrinterService);
 
   // 2. Dynamic Shift & Initialization Signals
   public showNewShiftModal = signal<boolean>(false);
@@ -136,6 +142,15 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   public cashLogAmount = signal<number>(50.0);
   public cashLogReason = signal<string>('');
   public countedClosingCash = signal<number>(0);
+
+  // Mobile Responsive Workspace Tabs & Tools Drawer
+  public mobileActiveTab = signal<'SCAN' | 'CART'>('SCAN');
+  public showMobileToolsMenu = signal<boolean>(false);
+
+  // Picker State
+  public showInvoiceBridgeModal = signal<boolean>(false);
+  public selectedBridgeDocType = signal<'1.1' | '9.3' | '10.1'>('1.1');
+  public selectedBridgeMovePurpose = signal<number>(1); // 1 = Πώληση, 5 = Επιστροφή, 8 = Ενδοδιακίνηση
 
   // 5. Employee Management Form
   public showEmployeeModal = signal<boolean>(false);
@@ -215,67 +230,6 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
     case 'DEBIT': return 'Debit';
     default: return 'Cash';
    }
-  }
-
-  public printCurrentOrLastInvoice(): void {
-    // 1. Resolve customer: check our signal first, then cart fallback
-    let selectedCustomer = this.activeCustomer();
-    
-    if (!selectedCustomer) {
-      if (typeof (this.cart as any).customer === 'function') {
-        selectedCustomer = (this.cart as any).customer();
-      } else if (typeof (this.cart as any).selectedCustomer === 'function') {
-        selectedCustomer = (this.cart as any).selectedCustomer();
-      }
-      
-    }
-
-    // If no customer connected yet, mark flag and open the hub
-    if (!selectedCustomer) {
-      this.autoPrintAfterCustomerSelect.set(true);
-      alert('Για έκδοση τιμολογίου απαιτείται επιλογή πελάτη. Επιλέξτε ή καταχωρήστε πελάτη.');
-      this.showCustomerHubModal.set(true);
-      return;
-    }
-
-    const cleanAfm = (selectedCustomer.afm || '').trim();
-    if (!/^\d{9}$/.test(cleanAfm)) {
-      this.autoPrintAfterCustomerSelect.set(true);
-      alert(`Ο πελάτης "${selectedCustomer.name}" δεν έχει έγκυρο 9-ψήφιο ΑΦΜ. Παρακαλώ συμπληρώστε το ΑΦΜ του.`);
-      this.showCustomerHubModal.set(true);
-      return;
-    }
-
-    // 2. Cart verification
-    const cartItems = this.cart.items();
-    if (!cartItems || cartItems.length === 0) {
-      alert('Το καλάθι είναι άδειο. Προσθέστε προϊόντα πριν την εκτύπωση τιμολογίου.');
-      return;
-    }
-
-    // 3. Hand off basket directly to Maranth Hub for AADE myDATA issuance & A4 printing
-    this.sendBasketToMaranthHub(selectedCustomer, cartItems, '1.1');
-  }
-
-  public handleCustomerSelected(cust: Customer): void {
-    this.activeCustomer.set(cust);
-
-    // If cart has a customer setter, update it too
-    if (typeof (this.cart as any).setCustomer === 'function') {
-      (this.cart as any).setCustomer(cust);
-    }
-
-    this.flashFeedback(`✔ Συνδέθηκε ο πελάτης: ${cust.name}`, 'success');
-    this.showCustomerHubModal.set(false);
-    this.focusBarcodeInput();
-
-    // If the cashier clicked "Τιμολόγιο Α4" first, auto-print right after selecting the customer!
-    if (this.autoPrintAfterCustomerSelect()) {
-      this.autoPrintAfterCustomerSelect.set(false);
-      setTimeout(() => {
-        this.printCurrentOrLastInvoice();
-      }, 150);
-    }
   }
 
 public handleDebitRepaymentCompleted(event: DebitRepaymentEvent): void {
@@ -392,6 +346,42 @@ public async handlePaymentComplete(event: PaymentCompletionEvent): Promise<void>
       targetCustomerId = newCust.id;
     }
 
+    const activeShop = this.tenantConfig.activeShop();
+    const fiscalMode = activeShop?.fiscalMode || 'NONE';
+
+    // Under AADE A.1155:
+    // - In 'PROVIDER' (ΥΠΑΗΕΣ) mode, charge EFT-POS terminal BEFORE closing the sale.
+    // - In 'FHM' mode, the physical ΦΗΜ triggers its paired EFT-POS terminal during fiscalization.
+    let eftAuthCode: string | undefined;
+    let eftRrn: string | undefined;
+
+    if (fiscalMode === 'PROVIDER' && (event.method === 'CARD' || event.method === 'SPLIT')) {
+      const total = Number(this.cart.grandTotal() || 0);
+      const explicitCard = Number(event.splitDetails?.card ?? 0);
+      const explicitCash = Number(event.splitDetails?.cash ?? event.cashTendered ?? 0);
+
+      const chargeAmount =
+        event.method === 'SPLIT'
+          ? explicitCard > 0
+            ? explicitCard
+            : Math.max(0, Number((total - explicitCash).toFixed(2)))
+          : total;
+
+      if (chargeAmount > 0) {
+        const eftRes = await this.eftTerminal.chargeCard({
+          amount: chargeAmount,
+          txnId: `POS-${Date.now()}`,
+        });
+        if (!eftRes.success) {
+          this.flashFeedback(`⛔ Απόρριψη Κάρτας: ${eftRes.errorMessage || 'Αποτυχία EFT-POS'}`, 'error');
+          this.isCompletingSale.set(false);
+          return;
+        }
+        eftAuthCode = eftRes.authCode;
+        eftRrn = eftRes.terminalRrn;
+      }
+    }
+
     // 1. Checkout Cart
     const tx = await this.cart.checkout(
       mappedMethod,
@@ -399,6 +389,15 @@ public async handlePaymentComplete(event: PaymentCompletionEvent): Promise<void>
       event.cashTendered,
       event.changeDue
     );
+    (tx as any).authCode = eftAuthCode; (tx as any).terminalRrn = eftRrn;
+    if (event.method === 'SPLIT') {
+      const total = Number(tx.grandTotal) || 0;
+      const cashPart = Number(event.splitDetails?.cash ?? event.cashTendered ?? 0);
+      const cardPart = Number(
+        event.splitDetails?.card ?? Math.max(0, Number((total - cashPart).toFixed(2)))
+      );
+      (tx as any).splitDetails = { cash: cashPart, card: cardPart };
+    }
 
     // 2. Record to Shift
     const total = Number(tx.grandTotal) || 0;
@@ -970,45 +969,94 @@ public combinedPaymentTotal = computed(() => {
 
   private async handleFiscalPostProcessing(tx: TransactionRecord): Promise<void> {
     const companyProfile = this.getActiveCompanyProfile();
+    const activeShop = this.tenantConfig.activeShop();
+    const fiscalMode = activeShop?.fiscalMode || 'NONE';
 
-    // 1. AADE myDATA transmission
-    try {
-      if (this.myDataService?.transmitReceipt && navigator.onLine) {
-        const myDataRes = await this.myDataService.transmitReceipt(tx, companyProfile);
-        if (myDataRes?.success && myDataRes?.mark) {
-          tx.mydataMark = myDataRes.mark;
-          tx.mydataUid = myDataRes.uid;
-          tx.mydataQrUrl = myDataRes.qrUrl;
-        }
-      } else {
-        tx._syncStatus = 'dirty';
-      }
-    } catch (fiscalErr: unknown) {
-      const msg = fiscalErr instanceof Error ? fiscalErr.message : String(fiscalErr);
-      console.warn('[Fiscal/myDATA] Queued locally:', msg);
-      tx._syncStatus = 'dirty';
+    // 1. Group cart items into exact VAT buckets (24%, 13%, 6%, 0%) for ΦΗΜ & myDATA
+    const vatMap = new Map<number, { rate: number; net: number; vat: number }>();
+    const normalizedItems = (tx.items || []).map((item: any) => {
+      const qty = Number(item.quantity ?? 1) || 1;
+      const vatRate = Number(item.product?.vatRate ?? 13);
+      const lineGross = Number(
+        item.lineTotal ?? Number(item.unitPrice ?? item.product?.price ?? 0) * qty
+      );
+      const lineNet = Number((lineGross / (1 + vatRate / 100)).toFixed(2));
+      const lineVat = Number((lineGross - lineNet).toFixed(2));
+
+      const bucket = vatMap.get(vatRate) || { rate: vatRate, net: 0, vat: 0 };
+      bucket.net = Number((bucket.net + lineNet).toFixed(2));
+      bucket.vat = Number((bucket.vat + lineVat).toFixed(2));
+      vatMap.set(vatRate, bucket);
+
+      return {
+        name: item.product?.name || 'Προϊόν',
+        quantity: qty,
+        price: Number((lineGross / qty).toFixed(4)),
+        vatRate,
+      };
+    });
+
+    const mappedPayMethod: 'CASH' | 'CARD_EFTPOS' | 'MIXED' =
+      tx.paymentMethod === 'Card'
+        ? 'CARD_EFTPOS'
+        : tx.paymentMethod === 'Split'
+        ? 'MIXED'
+        : 'CASH';
+
+    // 2. Dispatch to FiscalSyncService ('FHM' local PHP bridge, 'PROVIDER' ΥΠΑΗΕΣ, or 'NONE')
+    const fiscalPayload: Omit<FiscalTransaction, 'status' | 'retryCount'> = {
+      localOrderId: String(tx.id || `ORD-${Date.now()}`),
+      storeCode: activeShop?.code || this.tenantConfig.activeShopCode(),
+      timestamp: Number(tx.timestamp || Date.now()),
+      receiptType: 'ALP',
+      paymentMethod: mappedPayMethod,
+      totalGross: Number(tx.grandTotal || 0),
+      vatAmounts: Array.from(vatMap.values()),
+      items: normalizedItems,
+      splitDetails: (tx as any).splitDetails,
+      fiscalMode,
+    };
+
+    const fiscalRes = await this.fiscalSync.processSale(fiscalPayload);
+
+    // 3. Merge returned signature (ΠΑΗΨΣ) / MARK / UID / QR back onto TransactionRecord
+    (tx as any).fiscalMode = fiscalRes.fiscalMode;
+    (tx as any).fhmSignature = fiscalRes.signature;
+    tx.mydataMark = fiscalRes.mark;
+    tx.mydataUid = fiscalRes.uid;
+    tx.mydataQrUrl = fiscalRes.qrUrl;
+    tx._syncStatus = fiscalRes.status === 'completed' ? 'synced' : 'dirty';
+
+    if (fiscalRes.status !== 'completed' && fiscalRes.errorMessage) {
+      this.flashFeedback(`⚠️ Φορολογική ουρά: ${fiscalRes.errorMessage}`, 'info');
     }
 
-    // 2. Persist transaction to Dexie DB
+    // 4. Persist updated transaction in Dexie DB
     try {
       await marketDb.transactions.put(tx);
     } catch (dbErr) {
       console.error('[DB] Failed updating tx with fiscal data:', dbErr);
     }
 
-    // 3. Hardware print with automatic browser fallback
-    try {
-      const printResult = await this.bridge.printReceipt({
-        tx,
-        company: companyProfile
-      });
-      // If bridge returns falsy/undefined or explicitly failed, trigger browser preview
-      if (!printResult) {
+    // 5. Print receipt (skips duplicate printout if physical cash register/ΦΤΜ already printed it)
+    const fhmPrintsItself = Boolean(activeShop?.['fhmHasBuiltInPrinter']);
+    if (fiscalMode !== 'FHM' || !fhmPrintsItself) {
+      try {
+        await this.receiptPrinter.printReceipt({
+          ...tx,
+          items: normalizedItems,
+          vatAmounts: Array.from(vatMap.values()),
+          paymentMethod: mappedPayMethod,
+          fiscalMode: fiscalRes.fiscalMode,
+          signature: fiscalRes.signature,
+          mark: fiscalRes.mark,
+          uid: fiscalRes.uid,
+          qrUrl: fiscalRes.qrUrl,
+        });
+      } catch (printErr) {
+        console.warn('[ReceiptPrinterService] Falling back to browser preview:', printErr);
         this.openBrowserReceiptPreview(tx, companyProfile);
       }
-    } catch (printErr: unknown) {
-      console.warn('[Bridge Printer Offline] Launching browser thermal receipt fallback.');
-      this.openBrowserReceiptPreview(tx, companyProfile);
     }
   }
 
@@ -1644,10 +1692,30 @@ public async handleForceCatalogPull(): Promise<void> {
     return this.tenantConfig.isSubscriptionValid();
   }
 
+  public openInvoiceBridgeSelector(): void {
+    const cartItems = this.cart.items();
+    if (!cartItems || cartItems.length === 0) {
+      alert('Το καλάθι είναι άδειο. Προσθέστε προϊόντα πριν την αποστολή στο Invoice Pro.');
+      return;
+    }
+    this.showInvoiceBridgeModal.set(true);
+  }
+
+  public confirmBridgeDocument(
+    docType: '1.1' | '9.3' | '10.1',
+    movePurpose: number = 1
+  ): void {
+    this.selectedBridgeDocType.set(docType);
+    this.selectedBridgeMovePurpose.set(movePurpose);
+    this.showInvoiceBridgeModal.set(false);
+    this.printCurrentOrLastInvoice(docType, movePurpose);
+  }
+
   public sendBasketToMaranthHub(
-    selectedCustomer: Customer,
+    selectedCustomer: Customer | null,
     cartItems: CartItem[],
-    docType: '1.1' | '9.1' = '1.1'
+    docType: '1.1' | '9.3' | '10.1' = '1.1',
+    movePurpose: number = 1
   ): void {
     if (this.tenantConfig.isTenantLoading()) {
       this.flashFeedback('⏳ Έλεγχος συνδρομής καταστήματος σε εξέλιξη...', 'info');
@@ -1665,54 +1733,64 @@ public async handleForceCatalogPull(): Promise<void> {
       return;
     }
 
-    const cleanAfm = String(selectedCustomer.afm || '').trim();
+    const cleanAfm = String(selectedCustomer?.afm || '').trim();
     const shopCode = this.tenantConfig.activeShop()?.code || this.tenantConfig.activeShopCode();
     const messageId = `pos-handover-${Date.now()}`;
     this.pendingHandoverId = messageId;
+
+    const isMovementOnly = docType === '9.3' || docType === '10.1';
 
     const handoverPayload = {
       messageId,
       source: 'MARANTH_POS',
       shopCode,
       invoiceType: docType,
+      movePurpose,
       issueDate: new Date().toISOString().split('T')[0],
-      paymentMethod: 3, // 3 = Card/POS (or 5 = Cash)
-      customer: {
-        id: selectedCustomer.id,
-        afm: cleanAfm,
-        legalName: selectedCustomer.name || '',
-        doy: (selectedCustomer as any).doy || '',
-        country: 'GR',
-        branch: Number((selectedCustomer as any).branch ?? 0),
-        email: (selectedCustomer as any).email || '',
-        phone: selectedCustomer.phone || '',
-        street: (selectedCustomer as any).street || (selectedCustomer as any).address || '',
-        number: (selectedCustomer as any).number || '',
-        postalCode: (selectedCustomer as any).postalCode || '',
-        city: (selectedCustomer as any).city || '',
-      },
+      paymentMethod: 3,
+      customer: selectedCustomer
+        ? {
+            id: selectedCustomer.id,
+            afm: cleanAfm,
+            legalName: selectedCustomer.name || '',
+            doy: (selectedCustomer as any).doy || '',
+            country: 'GR',
+            branch: Number((selectedCustomer as any).branch ?? 0),
+            email: (selectedCustomer as any).email || '',
+            phone: selectedCustomer.phone || '',
+            street: (selectedCustomer as any).street || (selectedCustomer as any).address || '',
+            number: (selectedCustomer as any).number || '',
+            postalCode: (selectedCustomer as any).postalCode || '',
+            city: (selectedCustomer as any).city || '',
+          }
+        : undefined,
       items: cartItems.map((item: any, idx: number) => {
         const qty = Number(item.quantity ?? 1) || 1;
-        const vatRate = Number(item.product?.vatRate ?? 24);
+        const vatRate = isMovementOnly ? 0 : Number(item.product?.vatRate ?? 24);
         const lineGross = Number(
           item.lineTotal ?? Number(item.unitPrice ?? item.product?.price ?? 0) * qty
         );
-        const grossUnit = Number((lineGross / qty).toFixed(4));
+        const grossUnit = isMovementOnly ? 0 : Number((lineGross / qty).toFixed(4));
+        const netUnit = isMovementOnly
+          ? 0
+          : Number((grossUnit / (1 + vatRate / 100)).toFixed(4));
 
         return {
           id: item.product?.id || `pos-item-${idx + 1}`,
           barcode: item.product?.barcode || item.product?.sku || '',
           description: item.product?.name || `Είδος #${idx + 1}`,
           quantity: qty,
+          unitPrice: netUnit,
+          netUnitPrice: netUnit,
           grossUnitPrice: grossUnit,
           priceIncludesVat: true,
+          vatRate,
           vatPercentage: vatRate,
-          discountPercentage: Number(item.discountPercent || 0),
+          discountPercentage: isMovementOnly ? 0 : Number(item.discountPercent || 0),
         };
       }),
     };
 
-    // 1. Broadcast over same-origin BroadcastChannel (if Maranth Hub is open in another tab)
     try {
       if (typeof BroadcastChannel !== 'undefined') {
         const bc = new BroadcastChannel('maranth_cart_handover_bus');
@@ -1727,7 +1805,6 @@ public async handleForceCatalogPull(): Promise<void> {
       console.warn('[POS Bridge] BroadcastChannel skipped:', e);
     }
 
-    // 2. Encode UTF-8 URL-safe Base64 ?handover= parameter
     const jsonBytes = new TextEncoder().encode(JSON.stringify(handoverPayload));
     let binary = '';
     jsonBytes.forEach((b) => (binary += String.fromCharCode(b)));
@@ -1736,13 +1813,10 @@ public async handleForceCatalogPull(): Promise<void> {
       .replace(/\//g, '_')
       .replace(/=+$/, '');
 
-    // Point to local dev (localhost:4200) or production Maranth Hub with ?shop= bound
     const hubBaseUrl = 'https://maranth-timologio.vercel.app';
-
-    const targetUrl = `${hubBaseUrl}/invoices/new?shop=${encodeURIComponent(shopCode)}&handover=${base64Url}`;
+    const targetUrl = `${hubBaseUrl}/invoices/new?shop=${encodeURIComponent(shopCode)}&type=${encodeURIComponent(docType)}&handover=${base64Url}`;
     const hubWin = window.open(targetUrl, 'MaranthHubInvoiceWindow');
 
-    // 3. Also send postMessage handshake once the opened tab finishes loading
     if (hubWin) {
       setTimeout(() => {
         try {
@@ -1761,9 +1835,81 @@ public async handleForceCatalogPull(): Promise<void> {
     }
 
     this.flashFeedback(
-      `✔ Το καλάθι (${cartItems.length} είδη) στάλθηκε στο Maranth Hub (myDATA)!`,
+      `✔ Στάλθηκε (${cartItems.length} είδη) ως παραστατικό ${docType} στο Invoice Pro!`,
       'success'
     );
+  }
+
+  public printCurrentOrLastInvoice(
+    docType: '1.1' | '9.3' | '10.1' = this.selectedBridgeDocType(),
+    movePurpose: number = this.selectedBridgeMovePurpose()
+  ): void {
+    // 1. Resolve customer/counterparty
+    let selectedCustomer = this.activeCustomer();
+
+    if (!selectedCustomer) {
+      if (typeof (this.cart as any).customer === 'function') {
+        selectedCustomer = (this.cart as any).customer();
+      } else if (typeof (this.cart as any).selectedCustomer === 'function') {
+        selectedCustomer = (this.cart as any).selectedCustomer();
+      }
+    }
+
+    // For internal warehouse transfer (9.3 with movePurpose === 8), customer is optional
+    const isInternalTransfer = docType === '9.3' && movePurpose === 8;
+
+    if (!selectedCustomer && !isInternalTransfer) {
+      this.selectedBridgeDocType.set(docType);
+      this.selectedBridgeMovePurpose.set(movePurpose);
+      this.autoPrintAfterCustomerSelect.set(true);
+      this.flashFeedback('Επιλέξτε ή καταχωρήστε πελάτη / προμηθευτή (ΑΦΜ)...', 'info');
+      this.showCustomerHubModal.set(true);
+      return;
+    }
+
+    if (selectedCustomer && !isInternalTransfer) {
+      const cleanAfm = (selectedCustomer.afm || '').trim();
+      if (!/^\d{9}$/.test(cleanAfm)) {
+        this.selectedBridgeDocType.set(docType);
+        this.selectedBridgeMovePurpose.set(movePurpose);
+        this.autoPrintAfterCustomerSelect.set(true);
+        alert(`Ο συναλλασσόμενος "${selectedCustomer.name}" δεν έχει έγκυρο 9-ψήφιο ΑΦΜ. Παρακαλώ συμπληρώστε το ΑΦΜ.`);
+        this.showCustomerHubModal.set(true);
+        return;
+      }
+    }
+
+    // 2. Cart verification
+    const cartItems = this.cart.items();
+    if (!cartItems || cartItems.length === 0) {
+      alert('Το καλάθι είναι άδειο. Προσθέστε προϊόντα πριν την αποστολή.');
+      return;
+    }
+
+    // 3. Hand off basket directly to Maranth Invoice Pro
+    this.sendBasketToMaranthHub(selectedCustomer, cartItems, docType, movePurpose);
+  }
+
+  public handleCustomerSelected(cust: Customer): void {
+    this.activeCustomer.set(cust);
+
+    if (typeof (this.cart as any).setCustomer === 'function') {
+      (this.cart as any).setCustomer(cust);
+    }
+
+    this.flashFeedback(`✔ Συνδέθηκε: ${cust.name}`, 'success');
+    this.showCustomerHubModal.set(false);
+    this.focusBarcodeInput();
+
+    if (this.autoPrintAfterCustomerSelect()) {
+      this.autoPrintAfterCustomerSelect.set(false);
+      setTimeout(() => {
+        this.printCurrentOrLastInvoice(
+          this.selectedBridgeDocType(),
+          this.selectedBridgeMovePurpose()
+        );
+      }, 150);
+    }
   }
 
 } 

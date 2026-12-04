@@ -1,41 +1,44 @@
 import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import QRCode from 'qrcode';
 import { TenantConfigService } from './tenant-config.service';
+import { EscPosPrinterService } from './esc-pos-printer.service';
 import { StoreHardwareSettings, MarketCompanyProfile } from '../models';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class ReceiptPrinterService {
   private tenantConfig = inject(TenantConfigService);
+  private escPosBridge = inject(EscPosPrinterService);
 
   /**
    * Main entry point: Prints receipt using the active store's configured driver
    */
   public async printReceipt(tx: any): Promise<void> {
-    const shop = (this.tenantConfig.activeShop() as MarketCompanyProfile) || ({} as MarketCompanyProfile);
-    
+    const shop =
+      (this.tenantConfig.activeShop() as MarketCompanyProfile) ||
+      ({} as MarketCompanyProfile);
+
     const settings: StoreHardwareSettings = shop.hardwareSettings || {
       printerDriver: 'browser',
       paperWidth: '58mm',
       autoPrintReceipt: true,
       printMyDataQr: true,
-      footerNote: 'Ευχαριστούμε για την προτίμηση!'
+      footerNote: 'Ευχαριστούμε για την προτίμηση!',
     };
 
     switch (settings.printerDriver) {
-      case 'browser':
-        await this.printViaBrowser(tx, shop, settings);
-        break;
-
       case 'escpos-usb':
-        await this.printViaEscPosUsb(tx, shop, settings);
+      case 'escpos-bridge' as any:
+        await this.printViaEscPosBridge(tx, shop);
         break;
 
       case 'escpos-bluetooth':
         await this.printViaEscPosBluetooth(tx, shop, settings);
         break;
 
+      case 'browser':
       default:
         await this.printViaBrowser(tx, shop, settings);
         break;
@@ -43,48 +46,70 @@ export class ReceiptPrinterService {
   }
 
   /**
-   * Driver 1: Universal HTML / Window Print (Works across tablets, desktop browsers, mobiles)
+   * Driver 1: Universal HTML / Window Print (58mm & 80mm thermal rolls)
    */
-  private async printViaBrowser(tx: any, shop: MarketCompanyProfile, settings: StoreHardwareSettings): Promise<void> {
-    const isFiscalized = Boolean(tx.mydataMark || tx.fhmSignature || tx.status === 'completed');
-    const qrTargetUrl = tx.mydataQrUrl || tx.qrUrl;
+  private async printViaBrowser(
+    tx: any,
+    shop: MarketCompanyProfile,
+    settings: StoreHardwareSettings
+  ): Promise<void> {
+    const isNonFiscal = tx.fiscalMode === 'NONE';
+    const mark = tx.mark || tx.mydataMark || '';
+    const uid = tx.uid || tx.mydataUid || '';
+    const signature = tx.signature || tx.fhmSignature || '';
+    const isFiscalized =
+      !isNonFiscal && Boolean(mark || signature || tx.status === 'completed');
+
+    const qrTargetUrl = tx.qrUrl || tx.mydataQrUrl || '';
     let qrDataUrl = '';
 
     const qrDimensions = settings.paperWidth === '80mm' ? 140 : 110;
     const printWidth = settings.paperWidth === '80mm' ? '72mm' : '48mm';
 
-    // Generate QR only if valid fiscal URL is present
-    if (settings.printMyDataQr && qrTargetUrl) {
+    if (settings.printMyDataQr && isFiscalized && qrTargetUrl) {
       try {
         qrDataUrl = await QRCode.toDataURL(qrTargetUrl, {
           width: qrDimensions,
           margin: 1,
-          errorCorrectionLevel: 'M'
+          errorCorrectionLevel: 'M',
         });
       } catch (err) {
         console.error('[Printer] QR Generation failed:', err);
       }
     }
 
-    // Line items HTML
-    const itemsHtml = (tx.items || []).map((it: any) => `
+    const itemsHtml = (tx.items || [])
+      .map(
+        (it: any) => `
       <div style="display:flex; justify-content:space-between; font-size:11px; margin: 2px 0;">
         <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:65%;">
           ${it.quantity}x ${(it.name || '').substring(0, 22)}
         </span>
         <span>€${(Number(it.price || 0) * Number(it.quantity || 1)).toFixed(2)}</span>
       </div>
-    `).join('');
+    `
+      )
+      .join('');
 
-    // VAT Breakdown HTML (Mandatory under AADE rules)
-    const vatHtml = (tx.vatAmounts || []).map((v: any) => `
+    const vatHtml = (tx.vatAmounts || [])
+      .map(
+        (v: any) => `
       <div style="display:flex; justify-content:space-between; font-size:9px; color:#333;">
         <span>ΦΠΑ ${v.rate}% (Καθ: €${Number(v.net).toFixed(2)})</span>
         <span>€${Number(v.vat).toFixed(2)}</span>
       </div>
-    `).join('');
+    `
+      )
+      .join('');
 
-    // Hidden iframe creation
+    const payMethodRaw = String(tx.paymentMethod || 'CASH').toUpperCase();
+    const paymentLabel =
+      payMethodRaw === 'CASH'
+        ? 'Μετρητά'
+        : payMethodRaw === 'MIXED'
+        ? 'Μικτή Πληρωμή'
+        : 'Κάρτα (EFT-POS)';
+
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.bottom = '0';
@@ -105,11 +130,11 @@ export class ReceiptPrinterService {
           <meta charset="utf-8">
           <style>
             @page { margin: 0; }
-            body { 
-              width: ${printWidth}; 
-              margin: 0; 
-              padding: 2mm; 
-              font-family: 'Courier New', Courier, monospace; 
+            body {
+              width: ${printWidth};
+              margin: 0;
+              padding: 2mm;
+              font-family: 'Courier New', Courier, monospace;
               color: #000;
               background: #fff;
               -webkit-print-color-adjust: exact;
@@ -127,81 +152,123 @@ export class ReceiptPrinterService {
           </style>
         </head>
         <body>
-          <!-- Store Header -->
           <div class="center" style="font-weight:bold; font-size:12px; text-transform:uppercase;">
-            ${shop.storeName || shop.name || 'MARANTH HUB'}
+            ${shop.storeName || shop.name || 'MARANTH POS'}
           </div>
-          <div class="center" style="font-size:10px;">ΑΦΜ: ${shop.afm || '-'} • ΔΟΥ: ${shop.doy || '-'}</div>
+          <div class="center" style="font-size:10px;">ΑΦΜ: ${shop.afm || '-'} &bull; ΔΟΥ: ${shop.doy || '-'}</div>
           <div class="center" style="font-size:9px;">${shop.address || ''}</div>
-          
+
           <div class="dashed"></div>
 
-          <!-- Document Legal Status Header -->
-          ${isFiscalized ? `
+          ${
+            isFiscalized
+              ? `
             <div class="center" style="font-size:11px; font-weight:bold; letter-spacing:0.5px;">
               ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ ΠΩΛΗΣΗΣ
             </div>
-          ` : `
+          `
+              : isNonFiscal
+              ? `
+            <div class="badge-box">
+              <div style="font-size:11px;">ΔΕΛΤΙΟ ΠΑΡΑΓΓΕΛΙΑΣ</div>
+              <div style="font-size:8px; font-weight:normal;">(ΜΗ ΦΟΡΟΛΟΓΙΚΟ ΠΑΡΑΣΤΑΤΙΚΟ)</div>
+            </div>
+          `
+              : `
             <div class="badge-box">
               <div style="font-size:11px;">ΔΕΛΤΙΟ ΠΑΡΑΓΓΕΛΙΑΣ</div>
               <div style="font-size:8px; font-weight:normal;">(ΕΚΚΡΕΜΕΙ ΣΗΜΑΝΣΗ - OFFLINE)</div>
             </div>
-          `}
+          `
+          }
 
           <div class="flex-between" style="font-size:10px; margin-top:2px;">
             <span>Αρ: ${tx.localOrderId || tx.id}</span>
-            <span>${new Date(tx.timestamp || Date.now()).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' })}</span>
+            <span>${new Date(tx.timestamp || Date.now()).toLocaleTimeString('el-GR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}</span>
           </div>
           <div style="font-size:10px;">Ταμίας: ${tx.cashierName || 'Admin'}</div>
-          
-          <div class="dashed"></div>
-          
-          <!-- Items List -->
-          ${itemsHtml}
-          
+
           <div class="dashed"></div>
 
-          <!-- Totals -->
+          ${itemsHtml}
+
+          <div class="dashed"></div>
+
           <div class="flex-between" style="font-weight:bold; font-size:13px;">
             <span>ΣΥΝΟΛΟ:</span>
             <span>€${Number(tx.grandTotal || tx.totalGross || 0).toFixed(2)}</span>
           </div>
           <div class="flex-between" style="font-size:10px;">
-            <span>${tx.paymentMethod === 'Cash' ? 'Μετρητά' : 'Κάρτα'}:</span>
+            <span>${paymentLabel}:</span>
             <span>€${Number(tx.cashTendered || tx.grandTotal || tx.totalGross || 0).toFixed(2)}</span>
           </div>
-          ${tx.changeDue ? `
+          ${
+            tx.changeDue
+              ? `
             <div class="flex-between" style="font-size:10px;">
               <span>Ρέστα:</span>
               <span>€${Number(tx.changeDue).toFixed(2)}</span>
             </div>
-          ` : ''}
+          `
+              : ''
+          }
+          ${
+            tx.authCode || tx.terminalRrn
+              ? `
+            <div style="font-size:9px; margin-top:2px;">
+              ${tx.authCode ? `AUTH: ${tx.authCode} ` : ''}${tx.terminalRrn ? `RRN: ${tx.terminalRrn}` : ''}
+            </div>
+          `
+              : ''
+          }
 
-          <!-- VAT Breakdown Table -->
-          ${vatHtml ? `
+          ${
+            vatHtml
+              ? `
             <div class="dashed"></div>
             <div style="font-size:9px; font-weight:bold; margin-bottom:2px;">ΑΝΑΛΥΣΗ ΦΠΑ:</div>
             ${vatHtml}
-          ` : ''}
+          `
+              : ''
+          }
 
-          <!-- Fiscal Verification Section -->
-          ${settings.printMyDataQr ? `
+          ${
+            !isNonFiscal && settings.printMyDataQr
+              ? `
             <div class="dashed"></div>
-            ${isFiscalized && qrDataUrl ? `
-              <div class="center" style="font-size:9px; font-weight:bold;">AADE myDATA</div>
-              ${tx.mydataMark ? `<div class="center" style="font-size:9px; word-break:break-all;">MARK: ${tx.mydataMark}</div>` : ''}
-              ${tx.mydataUid ? `<div class="center" style="font-size:8px; word-break:break-all;">UID: ${tx.mydataUid}</div>` : ''}
-              <div class="center" style="margin-top:4px;">
-                <img src="${qrDataUrl}" style="width:${qrDimensions}px; height:${qrDimensions}px; display:inline-block;" />
+            ${
+              isFiscalized
+                ? `
+              <div class="center" style="font-size:9px; font-weight:bold;">
+                ${tx.fiscalMode === 'FHM' ? 'ΦΟΡΟΛΟΓΙΚΗ ΣΗΜΑΝΣΗ ΦΗΜ' : 'AADE myDATA'}
               </div>
-              <div class="center" style="font-size:8px; color:#444; margin-top:2px;">Έλεγχος εγκυρότητας μέσω Appodixi</div>
-            ` : `
+              ${signature ? `<div class="center" style="font-size:8px; word-break:break-all;">ΠΑΗΨΣ: ${signature}</div>` : ''}
+              ${mark ? `<div class="center" style="font-size:9px; word-break:break-all;">MARK: ${mark}</div>` : ''}
+              ${uid ? `<div class="center" style="font-size:8px; word-break:break-all;">UID: ${uid}</div>` : ''}
+              ${
+                qrDataUrl
+                  ? `
+                <div class="center" style="margin-top:4px;">
+                  <img src="${qrDataUrl}" style="width:${qrDimensions}px; height:${qrDimensions}px; display:inline-block;" />
+                </div>
+                <div class="center" style="font-size:8px; color:#444; margin-top:2px;">Έλεγχος εγκυρότητας μέσω Appodixi</div>
+              `
+                  : ''
+              }
+            `
+                : `
               <div class="center" style="font-size:9px; padding:4px 0; color:#333;">
                 *** OFFLINE ΚΑΤΑΧΩΡΗΣΗ ***<br/>
-                Αποστολή στο myDATA με την επαναφορά σύνδεσης.
+                Αποστολή στο myDATA / ΦΗΜ με την επαναφορά σύνδεσης.
               </div>
-            `}
-          ` : ''}
+            `
+            }
+          `
+              : ''
+          }
 
           <div class="center" style="font-size:9px; margin-top:8px;">
             ${settings.footerNote || 'Ευχαριστούμε για την προτίμηση!'}
@@ -211,7 +278,6 @@ export class ReceiptPrinterService {
     `);
     doc.close();
 
-    // Trigger printing once content and images are rendered
     iframe.onload = () => {
       setTimeout(() => {
         try {
@@ -229,16 +295,60 @@ export class ReceiptPrinterService {
   }
 
   /**
-   * Driver 2: Direct USB ESC/POS
+   * Driver 2: Silent Thermal ESC/POS via Local Bridge (127.0.0.1:18080)
    */
-  private async printViaEscPosUsb(tx: any, shop: MarketCompanyProfile, settings: StoreHardwareSettings): Promise<void> {
-    console.log('[Printer] Dispatching binary ESC/POS payload via WebUSB...', tx.id);
+  private async printViaEscPosBridge(
+    tx: any,
+    shop: MarketCompanyProfile
+  ): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.escPosBridge.printReceipt({
+          storeName: shop.storeName || shop.name || 'MARANTH POS',
+          storeAfm: shop.afm,
+          storeDoy: shop.doy,
+          storeAddress: shop.address,
+          receiptNumber: String(tx.localOrderId || tx.id || ''),
+          date: new Date(tx.timestamp || Date.now()).toLocaleString('el-GR'),
+          paymentMethod: tx.paymentMethod,
+          authCode: tx.authCode,
+          terminalRrn: tx.terminalRrn,
+          items: (tx.items || []).map((it: any) => ({
+            name: it.name,
+            qty: Number(it.quantity || 1),
+            price: Number(it.price || 0) * Number(it.quantity || 1),
+            vatRate: it.vatRate,
+          })),
+          total: Number(tx.grandTotal || tx.totalGross || 0),
+          fiscalMode: tx.fiscalMode,
+          signature: tx.signature || tx.fhmSignature,
+          mark: tx.mark || tx.mydataMark,
+          uid: tx.uid || tx.mydataUid,
+          qrUrl: tx.qrUrl || tx.mydataQrUrl,
+        })
+      );
+    } catch (err) {
+      console.warn('[ESC/POS Bridge] Offline or unreachable, falling back to browser print:', err);
+      const settings = shop.hardwareSettings || {
+        printerDriver: 'browser',
+        paperWidth: '58mm',
+        autoPrintReceipt: true,
+        printMyDataQr: true,
+        footerNote: 'Ευχαριστούμε για την προτίμηση!',
+      };
+      await this.printViaBrowser(tx, shop, settings);
+    }
   }
 
   /**
    * Driver 3: Direct Bluetooth ESC/POS
    */
-  private async printViaEscPosBluetooth(tx: any, shop: MarketCompanyProfile, settings: StoreHardwareSettings): Promise<void> {
+  private async printViaEscPosBluetooth(
+    tx: any,
+    shop: MarketCompanyProfile,
+    settings: StoreHardwareSettings
+  ): Promise<void> {
     console.log('[Printer] Dispatching binary ESC/POS payload via Web Bluetooth...', tx.id);
+    await this.printViaBrowser(tx, shop, settings);
   }
 }
