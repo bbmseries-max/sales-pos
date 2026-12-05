@@ -1,37 +1,55 @@
-<div class="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 font-sans select-none overflow-hidden">
+<div class="h-dvh w-full flex flex-col bg-slate-950 text-slate-100 font-sans select-none overflow-hidden">
   
-  <!-- Non-printable Admin Header -->
-  <header class="no-print h-16 bg-slate-900 border-b border-slate-800 px-6 flex items-center justify-between shrink-0 shadow-md">
-    <div class="flex items-center gap-4">
-      <button 
-        type="button"
-        (click)="backToPos()"
-        class="h-10 px-4 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition flex items-center gap-2 cursor-pointer shadow-sm"
-      >
-        <span>← Ταμείο</span>
-      </button>
-      <div class="h-6 w-px bg-slate-800"></div>
-      <div class="flex items-center gap-2">
-        <span class="text-xl">🏷️</span>
-        <div>
-          <h1 class="text-sm font-black tracking-wider text-amber-400 uppercase">Εκτύπωση Ετικετών Ραφιού</h1>
-          <span class="text-[10px] font-mono text-slate-400">Barcode, Τιμή Λιανικής &amp; Τιμή Μονάδας (ΦΠΑ)</span>
+  <!-- Non-printable Admin Header (Stacks cleanly on phone, single row on lg+) -->
+  <header class="no-print bg-slate-900 border-b border-slate-800 px-3 py-2.5 sm:px-6 sm:py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 shrink-0 shadow-md">
+    
+    <!-- Top Row: Back + Title + Mobile Print Button -->
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
+        <button 
+          type="button"
+          (click)="backToPos()"
+          class="h-9 sm:h-10 px-3 sm:px-4 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0"
+        >
+          <span>← Ταμείο</span>
+        </button>
+        <div class="hidden sm:block h-6 w-px bg-slate-800"></div>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-lg sm:text-xl shrink-0">🏷️</span>
+          <div class="min-w-0">
+            <h1 class="text-xs sm:text-sm font-black tracking-wider text-amber-400 uppercase truncate">
+              Εκτύπωση Ετικετών Ραφιού
+            </h1>
+            <span class="hidden sm:block text-[10px] font-mono text-slate-400 truncate">
+              Barcode, Τιμή Λιανικής &amp; Τιμή Μονάδας (ΦΠΑ)
+            </span>
+          </div>
         </div>
       </div>
+
+      <!-- Mobile Print CTA (< lg) -->
+      <button 
+        type="button"
+        (click)="printLabels()"
+        [disabled]="flattenedLabels().length === 0"
+        class="lg:hidden h-9 px-3 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-black rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-lg shrink-0"
+      >
+        <span>🖨️ ({{ flattenedLabels().length }})</span>
+      </button>
     </div>
 
-    <!-- Print & Format Controls -->
-    <div class="flex items-center gap-3">
-      <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
+    <!-- Format Controls & Desktop Print CTA -->
+    <div class="flex items-center justify-between lg:justify-end gap-2 sm:gap-3">
+      <div class="grid grid-cols-2 lg:flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] sm:text-xs font-bold w-full lg:w-auto">
         <button 
           type="button"
           (click)="labelSize.set('A4_SHEET')"
           [class.bg-amber-500]="labelSize() === 'A4_SHEET'"
           [class.text-slate-950]="labelSize() === 'A4_SHEET'"
           [class.text-slate-400]="labelSize() !== 'A4_SHEET'"
-          class="px-3 py-1.5 rounded-lg transition cursor-pointer"
+          class="px-2.5 sm:px-3 py-1.5 rounded-lg transition cursor-pointer truncate"
         >
-          📄 A4 Φύλλο (3x8 - 24/σελίδα)
+          📄 A4 (3×8 • 24/σελ.)
         </button>
         <button 
           type="button"
@@ -39,31 +57,32 @@
           [class.bg-amber-500]="labelSize() === 'THERMAL_ROLL'"
           [class.text-slate-950]="labelSize() === 'THERMAL_ROLL'"
           [class.text-slate-400]="labelSize() !== 'THERMAL_ROLL'"
-          class="px-3 py-1.5 rounded-lg transition cursor-pointer"
+          class="px-2.5 sm:px-3 py-1.5 rounded-lg transition cursor-pointer truncate"
         >
-          🏷️ Ρολό Θερμικού (50x30mm)
+          🏷️ Θερμικό (50×30mm)
         </button>
       </div>
 
+      <!-- Desktop Print CTA (lg+) -->
       <button 
         type="button"
         (click)="printLabels()"
         [disabled]="flattenedLabels().length === 0"
-        class="h-11 px-6 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-black rounded-xl transition flex items-center gap-2 cursor-pointer shadow-lg shadow-emerald-950"
+        class="hidden lg:flex h-11 px-6 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-black rounded-xl transition items-center gap-2 cursor-pointer shadow-lg shadow-emerald-950 shrink-0"
       >
         <span>🖨️ ΕΚΤΥΠΩΣΗ ({{ flattenedLabels().length }} Ετικέτες)</span>
       </button>
     </div>
   </header>
 
-  <!-- Split Screen Area -->
-  <div class="flex-1 grid grid-cols-12 gap-6 p-6 overflow-hidden">
+  <!-- Split Screen Area (1 col on phone, 12 cols on lg+) -->
+  <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6 p-2.5 sm:p-4 lg:p-6 overflow-hidden min-h-0">
     
-    <!-- LEFT: Product Search & Queue Panel (Col 4) -->
-    <section class="no-print col-span-4 bg-slate-900/60 border border-slate-800 rounded-3xl p-4 flex flex-col justify-between shadow-xl overflow-hidden">
+    <!-- LEFT: Product Search & Queue Panel -->
+    <section class="no-print lg:col-span-4 bg-slate-900/60 border border-slate-800 rounded-2xl sm:rounded-3xl p-3 sm:p-4 flex flex-col justify-between shadow-xl overflow-hidden min-h-0">
       
       <!-- Search & Filters -->
-      <div class="space-y-2.5 pb-3 border-b border-slate-800">
+      <div class="space-y-2 pb-2.5 border-b border-slate-800 shrink-0">
         <div class="relative">
           <input 
             type="text" 
@@ -87,7 +106,7 @@
           <select 
             [ngModel]="selectedCategory()"
             (ngModelChange)="selectedCategory.set($event)"
-            class="flex-1 h-9 bg-slate-950 border border-slate-700 rounded-lg px-2.5 text-xs text-slate-200 font-mono focus:outline-none cursor-pointer"
+            class="flex-1 min-w-0 h-9 bg-slate-950 border border-slate-700 rounded-lg px-2 text-xs text-slate-200 font-mono focus:outline-none cursor-pointer"
           >
             <option value="all">📦 Όλα τα Τμήματα</option>
             @for (dept of departments; track dept.id) {
@@ -97,27 +116,27 @@
           <button 
             type="button"
             (click)="addEntireCategoryToQueue(selectedCategory())"
-            class="h-9 px-3 bg-slate-800 hover:bg-slate-750 text-[11px] font-bold text-amber-400 rounded-lg border border-slate-700 shrink-0 cursor-pointer transition active:scale-95"
+            class="h-9 px-2.5 sm:px-3 bg-slate-800 hover:bg-slate-750 text-[11px] font-bold text-amber-400 rounded-lg border border-slate-700 shrink-0 cursor-pointer transition active:scale-95"
           >
-            + Προσθήκη Όλων
+            + Όλα
           </button>
         </div>
       </div>
 
       <!-- Live Search Results List -->
-      <div class="flex-1 overflow-y-auto py-2 space-y-1.5 max-h-[300px] scrollbar-thin">
+      <div class="flex-1 overflow-y-auto py-2 space-y-1.5 min-h-0 scrollbar-thin">
         @for (prod of filteredCatalog(); track (prod.id || prod.barcode)) {
-          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/80 hover:border-slate-700 transition">
-            <div class="min-w-0 flex-1 pr-2">
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/80 hover:border-slate-700 transition gap-2">
+            <div class="min-w-0 flex-1">
               <span class="text-xs font-bold text-slate-200 block truncate">{{ prod.name }}</span>
-              <span class="text-[10px] font-mono text-slate-500">{{ prod.barcode || 'Χωρίς Barcode' }} • ΦΠΑ {{ prod.vatRate }}%</span>
+              <span class="text-[10px] font-mono text-slate-500 block truncate">{{ prod.barcode || 'Χωρίς Barcode' }} • ΦΠΑ {{ prod.vatRate }}%</span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
               <span class="text-xs font-mono font-black text-emerald-400">€{{ (prod.price || 0).toFixed(2) }}</span>
               <button 
                 type="button" 
                 (click)="addToQueue(prod)"
-                class="w-7 h-7 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-lg text-sm flex items-center justify-center cursor-pointer transition active:scale-95"
+                class="w-8 h-8 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-lg text-sm flex items-center justify-center cursor-pointer transition active:scale-95"
                 title="Προσθήκη στην ουρά ετικετών"
               >
                 +
@@ -125,92 +144,99 @@
             </div>
           </div>
         } @empty {
-          <div class="text-center py-8 text-slate-500 text-xs font-mono">
+          <div class="text-center py-6 text-slate-500 text-xs font-mono">
             Δεν βρέθηκαν προϊόντα με αυτά τα κριτήρια.
           </div>
         }
       </div>
 
       <!-- Selected Queue Summary -->
-      <div class="pt-3 border-t border-slate-800">
-        <div class="flex justify-between items-center mb-2">
-          <span class="text-xs font-black uppercase text-slate-400">
-            Ουρά Εκτύπωσης ({{ queue().length }} είδη • {{ flattenedLabels().length }} ετικέτες)
+      <div class="pt-2.5 border-t border-slate-800 shrink-0">
+        <div class="flex justify-between items-center mb-1.5">
+          <span class="text-[11px] sm:text-xs font-black uppercase text-slate-400">
+            Ουρά ({{ queue().length }} είδη • {{ flattenedLabels().length }} ετικ.)
           </span>
-          <button (click)="clearQueue()" class="text-[10px] font-mono text-red-400 hover:underline cursor-pointer">
+          <button (click)="clearQueue()" class="text-[11px] font-mono text-rose-400 hover:underline cursor-pointer">
             Καθαρισμός
           </button>
         </div>
         
-        <div class="max-h-[140px] overflow-y-auto space-y-1 pr-1">
+        <div class="max-h-[110px] sm:max-h-[140px] overflow-y-auto space-y-1 pr-0.5">
           @for (q of queue(); track (q.product.id || q.product.barcode); let idx = $index) {
-            <div class="flex items-center justify-between text-xs font-mono bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-800">
-              <span class="truncate max-w-[150px] text-slate-300 font-sans">{{ q.product.name }}</span>
-              <div class="flex items-center gap-2">
+            <div class="flex items-center justify-between text-xs font-mono bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-800 gap-2">
+              <span class="truncate text-slate-300 font-sans">{{ q.product.name }}</span>
+              <div class="flex items-center gap-2 shrink-0">
                 <span class="text-amber-400 font-bold">x{{ q.quantity }}</span>
-                <button (click)="removeQueueItem(idx)" class="text-slate-500 hover:text-red-400 font-bold cursor-pointer">✕</button>
+                <button (click)="removeQueueItem(idx)" class="text-slate-500 hover:text-rose-400 font-bold cursor-pointer px-1">✕</button>
+              </div>
+            </div>
+          }
+        </div>
+
+        <!-- Mobile Full-Width Print CTA -->
+        <button 
+          type="button"
+          (click)="printLabels()"
+          [disabled]="flattenedLabels().length === 0"
+          class="lg:hidden mt-2.5 w-full h-11 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-black rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+        >
+          <span>🖨️ ΕΚΤΥΠΩΣΗ ({{ flattenedLabels().length }} Ετικέτες)</span>
+        </button>
+      </div>
+
+    </section>
+
+    <!-- RIGHT: Live Print Preview Canvas (Scrollable horizontally on mobile for 210mm A4) -->
+    <div class="lg:col-span-8 flex flex-col bg-slate-900/40 border border-slate-800 rounded-2xl sm:rounded-3xl p-3 sm:p-6 overflow-hidden shadow-xl min-h-[260px] lg:min-h-0">
+      
+      <div class="flex items-center justify-between pb-2.5 sm:pb-3 border-b border-slate-800 mb-3 sm:mb-4 no-print shrink-0">
+        <span class="text-[11px] sm:text-xs font-mono font-bold text-slate-400 truncate">
+          Προεπισκόπηση: {{ labelSize() === 'A4_SHEET' ? 'A4 (3×8)' : 'Θερμικό (50×30mm)' }}
+        </span>
+        <span class="text-[11px] font-mono text-amber-400 shrink-0 ml-2">
+          {{ flattenedLabels().length }} ετικέτες
+        </span>
+      </div>
+
+      <!-- Smooth X & Y scrolling on small screens so 210mm A4 never clips -->
+      <div class="label-canvas-container flex-1 overflow-auto">
+        <div 
+          id="printable-labels-area"
+          [class.a4-sheet-layout]="labelSize() === 'A4_SHEET'"
+          [class.thermal-roll-layout]="labelSize() === 'THERMAL_ROLL'"
+        >
+          @for (enriched of flattenedLabels(); track $index) {
+            <div class="shelf-label-card" [class.thermal-card]="labelSize() === 'THERMAL_ROLL'">
+              <div class="label-top-row">
+                <span class="truncate">{{ enriched.product.brand || enriched.product.categoryName || 'SUPERMARKET' }}</span>
+                <span>ΦΠΑ {{ enriched.product.vatRate }}%</span>
+              </div>
+
+              <div class="label-product-name">
+                {{ enriched.product.name }}
+              </div>
+
+              <div class="label-bottom-grid">
+                <div class="label-barcode-col">
+                  <div class="label-barcode-svg" [innerHTML]="getBarcodeSvg(enriched.product.barcode)"></div>
+                  <div class="label-barcode-text">{{ enriched.product.barcode || '—' }}</div>
+                  <div class="label-net-unit">
+                    Τιμή/{{ enriched.unitMeasurement }}: <strong>€{{ enriched.pricePerUnit.toFixed(2) }}</strong>
+                  </div>
+                </div>
+
+                <div class="label-price-box">
+                  <div class="label-currency">€</div>
+                  <div class="label-price-whole">{{ getPriceWhole(enriched.product.price || 0) }}</div>
+                  <div class="label-price-cents">,{{ getPriceCents(enriched.product.price || 0) }}</div>
+                </div>
               </div>
             </div>
           }
         </div>
       </div>
 
-    </section>
-
-     <!-- RIGHT: Live Print Preview Canvas -->
-<div class="col-span-8 flex flex-col bg-slate-900/40 border border-slate-800 rounded-3xl p-6 overflow-hidden shadow-xl">
-  
-  <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-4 no-print">
-    <span class="text-xs font-mono font-bold text-slate-400">
-      Προεπισκόπηση: {{ labelSize() === 'A4_SHEET' ? 'A4 Φύλλο (3x8 - 24 ανά σελίδα)' : 'Ρολό Θερμικού (50x30mm)' }}
-    </span>
-    <span class="text-[11px] font-mono text-amber-400">
-      {{ flattenedLabels().length }} ετικέτες
-    </span>
-  </div>
-
-  <!-- Note the ID and dynamic class bindings -->
-  <div class="label-canvas-container flex-1 overflow-y-auto">
-    <div 
-      id="printable-labels-area"
-      [class.a4-sheet-layout]="labelSize() === 'A4_SHEET'"
-      [class.thermal-roll-layout]="labelSize() === 'THERMAL_ROLL'"
-    >
-      @for (enriched of flattenedLabels(); track $index) {
-        <div class="shelf-label-card" [class.thermal-card]="labelSize() === 'THERMAL_ROLL'">
-          <!-- Top Row -->
-          <div class="label-top-row">
-            <span class="truncate">{{ enriched.product.brand || enriched.product.categoryName || 'SUPERMARKET' }}</span>
-            <span>ΦΠΑ {{ enriched.product.vatRate }}%</span>
-          </div>
-
-          <!-- Product Name -->
-          <div class="label-product-name">
-            {{ enriched.product.name }}
-          </div>
-
-          <!-- Price & Barcode Grid -->
-          <div class="label-bottom-grid">
-            <div class="label-barcode-col">
-              <div class="label-barcode-svg" [innerHTML]="getBarcodeSvg(enriched.product.barcode)"></div>
-              <div class="label-barcode-text">{{ enriched.product.barcode || '—' }}</div>
-              <div class="label-net-unit">
-                Τιμή/{{ enriched.unitMeasurement }}: <strong>€{{ enriched.pricePerUnit.toFixed(2) }}</strong>
-              </div>
-            </div>
-
-            <div class="label-price-box">
-              <div class="label-currency">€</div>
-              <div class="label-price-whole">{{ getPriceWhole(enriched.product.price || 0) }}</div>
-              <div class="label-price-cents">,{{ getPriceCents(enriched.product.price || 0) }}</div>
-            </div>
-          </div>
-        </div>
-      }
     </div>
-  </div>
-
-</div>
 
   </div>
 </div>
