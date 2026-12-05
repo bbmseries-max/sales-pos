@@ -40,6 +40,15 @@ export class InventoryComponent implements OnInit {
   public syncService = inject(SyncService);
   private router = inject(Router);
   private shiftService = inject(CashierShiftService);
+  public isEmployeeModalOpen = signal<boolean>(false);
+  public isCategoryDrawerOpen = signal<boolean>(false);
+  public isNavMenuOpen = signal<boolean>(false);
+
+  public activeCategoryLabel = computed(() => {
+    const id = this.selectedCategoryId();
+    const found = this.categories().find(c => c.id === id);
+    return found ? found.name : '📦 Όλα τα Είδη';
+  });
 
   // Single Source of Truth for Departments
   public masterDepartments: MasterCategory[] = SUPERMARKET_DEPARTMENTS;
@@ -49,7 +58,6 @@ export class InventoryComponent implements OnInit {
   public selectedTab = signal<FilterTab>('all');
   public selectedCategoryId = signal<string | number>('all');
   public searchQuery = signal<string>('');
-  public isEmployeeModalOpen = signal<boolean>(false);
 
   // Header Summary Counts
   public totalCount = signal<number>(0);
