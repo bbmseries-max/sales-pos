@@ -19,6 +19,7 @@ export class CartService {
   private shiftService = inject(CashierShiftService);
   private myDataService = inject(MyDataService);
   private tenantConfig = inject(TenantConfigService);
+  public priceTier = signal<'RETAIL' | 'WHOLESALE'>('RETAIL');
 
   // Cart State Signals
   public heldTickets = signal<{ id: string; timestamp: string; items: CartItem[]; note?: string }[]>([]);
@@ -26,14 +27,15 @@ export class CartService {
   public isRefundMode = signal<boolean>(false);
   public lastProcessedReceipt = signal<TransactionRecord | null>(null);
 
-  // Computed Totals & Greek VAT Breakdown
+  // Computed Totals & Greek VAT Breakdown (Tier-Aware: Retail vs. Wholesale)
   public grandTotal = computed(() => {
     const lineTotal = this.items().reduce((sum, item) => {
-      const originalLine = (item.product.price || 0) * item.quantity;
+      const activeUnit = this.resolveEffectiveUnitPrice(item.product);
+      const originalLine = activeUnit * item.quantity;
       const itemDiscPct = item.discountPercent || 0;
       const itemDiscVal = item.discountAmount || (originalLine * (itemDiscPct / 100));
       const effectiveLine = Math.max(0, originalLine - itemDiscVal);
-      
+
       return sum + (item.isRefund ? -effectiveLine : effectiveLine);
     }, 0);
 
@@ -45,18 +47,45 @@ export class CartService {
     const basketRatio = 1 - (this.cartDiscountPercent() / 100);
 
     return this.items().reduce((sum, item) => {
-      const rate = item.product.vatRate || 24;
+      const rate = item.product.vatRate ?? 24;
       const divisor = 1 + rate / 100;
-      
-      const originalLine = (item.product.price || 0) * item.quantity;
+
+      const activeUnit = this.resolveEffectiveUnitPrice(item.product);
+      const originalLine = activeUnit * item.quantity;
       const itemDiscPct = item.discountPercent || 0;
       const itemDiscVal = item.discountAmount || (originalLine * (itemDiscPct / 100));
       const effectiveLine = Math.max(0, originalLine - itemDiscVal) * basketRatio;
-      
+
       const lineNet = effectiveLine / divisor;
       return sum + (item.isRefund ? -lineNet : lineNet);
     }, 0);
   });
+
+  public resolveEffectiveUnitPrice(product: Product): number {
+    if (this.priceTier() === 'WHOLESALE' && product.wholesalePrice && product.wholesalePrice > 0) {
+      const vatRate = Number(product.vatRate ?? 24);
+      return Number((Number(product.wholesalePrice) * (1 + vatRate / 100)).toFixed(4));
+    }
+    return Number(product.price || 0);
+  }
+
+  public setPriceTier(tier: 'RETAIL' | 'WHOLESALE'): void {
+    if (this.priceTier() === tier) return;
+    this.priceTier.set(tier);
+
+    this.items.update((list) =>
+      list.map((item) => {
+        const unitPrice = this.resolveEffectiveUnitPrice(item.product);
+        const discount = Number(item.discountPercent || 0);
+        const lineTotal = Number((unitPrice * item.quantity * (1 - discount / 100)).toFixed(2));
+        return {
+          ...item,
+          unitPrice,
+          lineTotal,
+        };
+      })
+    );
+  }
 
   public setItemDiscount(productId: string | number, discountPercent: number): void {
     this.items.update(curr =>
@@ -88,6 +117,7 @@ export class CartService {
     }
 
     let success = true;
+    const activeUnitPrice = this.resolveEffectiveUnitPrice(product);
 
     this.items.update(curr => {
       const idx = curr.findIndex(i => (i.product.id || i.product.barcode) === prodId && !!i.isRefund === !!isRef);
@@ -101,7 +131,9 @@ export class CartService {
           return curr;
         }
 
-        copy[idx] = { ...copy[idx], quantity: proposedQty };
+        const discount = Number(copy[idx].discountPercent || 0);
+        const lineTotal = Number((activeUnitPrice * proposedQty * (1 - discount / 100)).toFixed(2));
+        copy[idx] = { ...copy[idx], quantity: proposedQty, unitPrice: activeUnitPrice, lineTotal };
         return copy;
       }
 
@@ -110,10 +142,18 @@ export class CartService {
         return curr;
       }
 
-      return [...curr, { product, quantity: qty, isRefund: isRef }];
+      const lineTotal = Number((activeUnitPrice * qty).toFixed(2));
+      return [...curr, { product, quantity: qty, unitPrice: activeUnitPrice, lineTotal, isRefund: isRef }];
     });
 
     return success;
+  }
+
+  public clear(): void {
+    this.clearCart();
+    this.cartDiscountPercent.set(0);
+    this.isRefundMode.set(false);
+    this.priceTier.set('RETAIL');
   }
 
   public increaseQuantity(productId: string | number, delta = 1): boolean {
@@ -157,12 +197,6 @@ export class CartService {
 
   public clearCart(): void {
     this.items.set([]);
-    this.isRefundMode.set(false);
-  }
-
-  public clear(): void {
-    this.clearCart();
-    this.cartDiscountPercent.set(0);
     this.isRefundMode.set(false);
   }
 
@@ -321,10 +355,11 @@ export class CartService {
 
     const receiptItems = record.items.map(item => {
       const prod = (item as any).product || item;
+      const effectivePrice = Number(item.unitPrice ?? prod.price ?? 0);
       return {
         name: prod.name || 'Προϊόν',
         qty: Number(item.quantity) || 1,
-        price: Number(prod.price ?? 0)
+        price: Number(effectivePrice.toFixed(2))
       };
     });
 
@@ -404,10 +439,11 @@ export class CartService {
     };
 
     for (const item of this.items()) {
-      const rate = (item.product.vatRate !== undefined && item.product.vatRate !== null) 
-        ? Number(item.product.vatRate) 
+      const rate = (item.product.vatRate !== undefined && item.product.vatRate !== null)
+        ? Number(item.product.vatRate)
         : 24;
-      const gross = (item.product.price || 0) * item.quantity;
+      const activeUnit = this.resolveEffectiveUnitPrice(item.product);
+      const gross = activeUnit * item.quantity;
       const multiplier = item.isRefund ? -1 : 1;
       const signedGross = gross * multiplier;
       const net = signedGross / (1 + rate / 100);

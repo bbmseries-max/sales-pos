@@ -1912,4 +1912,16 @@ public async handleForceCatalogPull(): Promise<void> {
     }
   }
 
+  public togglePriceTier(): void {
+    const nextTier = this.cart.priceTier() === 'RETAIL' ? 'WHOLESALE' : 'RETAIL';
+    this.cart.setPriceTier(nextTier);
+    this.flashFeedback(
+      nextTier === 'WHOLESALE'
+        ? '🏢 Ενεργοποιήθηκε Τιμοκατάλογος Χονδρικής'
+        : '🛒 Ενεργοποιήθηκε Τιμοκατάλογος Λιανικής',
+      'info'
+    );
+    this.focusBarcodeInput();
+  }
+
 } 

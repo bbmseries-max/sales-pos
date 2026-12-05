@@ -279,6 +279,12 @@ export class InventoryComponent implements OnInit {
 
     const updated: Product = {
       ...item,
+      costPrice: item.costPrice != null ? Number(item.costPrice) : 0,
+      wholesalePrice:
+        item.wholesalePrice != null && Number(item.wholesalePrice) > 0
+          ? Number(item.wholesalePrice)
+          : undefined,
+      price: Number(item.price || 0),
       isWeighted: Boolean(item.isWeighted),
       storeId: item.storeId || activeCode,
       updatedAt: new Date().toISOString(),

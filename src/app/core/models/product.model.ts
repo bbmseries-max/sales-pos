@@ -10,7 +10,8 @@ export interface Product {
   id?: string | number;
   barcode: string;
   name: string;
-  price: number;
+  price: number;           // Τιμή Λιανικής (με ΦΠΑ)
+  wholesalePrice?: number; // Τιμή Χονδρικής (Καθαρή € χωρίς ΦΠΑ)
   costPrice?: number;
   purchasePrice?: number;
   vatRate: number;
@@ -23,7 +24,7 @@ export interface Product {
   imageUrl?: string;
   image?: string;
   shelfLocation?: string;
-  minStockWarning?: number;   // <-- Added
+  minStockWarning?: number;
   isActive?: boolean;
   createdAt?: string;
   expire?: string;

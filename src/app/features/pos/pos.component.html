@@ -1,5 +1,4 @@
-<div class="h-full w-full flex flex-col bg-slate-950 text-slate-100 font-sans select-none overflow-hidden relative">
-
+<div class="h-dvh w-full flex flex-col bg-slate-950 text-slate-100 font-sans select-none overflow-hidden relative">
   <!-- ================= 1. FIXED TOP HEADER STRIP ================= -->
   <header class="h-13 sm:h-14 w-full max-w-full bg-slate-900/95 border-b border-slate-800 shrink-0 px-3 sm:px-4 z-30 flex items-center justify-between gap-2 select-none">
     
@@ -253,14 +252,28 @@
         [class.hidden]="mobileActiveTab() !== 'CART'"
         [class.lg:flex]="true"
       >
-        <!-- Top Cart Bar -->
-        <div class="flex justify-between items-center pb-2 border-b border-slate-800 shrink-0">
-          <div class="flex items-center gap-2">
+       <!-- Top Cart Bar -->
+        <div class="flex justify-between items-center pb-2 border-b border-slate-800 shrink-0 gap-2">
+          <div class="flex items-center gap-1.5">
             <span class="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200">🛒 Καλάθι</span>
             <span class="text-xs font-mono px-2 py-0.5 bg-slate-800 text-emerald-400 rounded-md font-bold">
               {{ cart.items().length }}
             </span>
+            <button
+              type="button"
+              (click)="togglePriceTier()"
+              [class.bg-indigo-600]="cart.priceTier() === 'WHOLESALE'"
+              [class.border-indigo-400]="cart.priceTier() === 'WHOLESALE'"
+              [class.text-white]="cart.priceTier() === 'WHOLESALE'"
+              [class.bg-slate-800]="cart.priceTier() === 'RETAIL'"
+              [class.border-slate-700]="cart.priceTier() === 'RETAIL'"
+              [class.text-slate-300]="cart.priceTier() === 'RETAIL'"
+              class="px-2 py-0.5 rounded-lg border text-[10px] font-black uppercase tracking-wider transition cursor-pointer"
+            >
+              {{ cart.priceTier() === 'WHOLESALE' ? '🏢 Χονδρική' : '🛒 Λιανική' }}
+            </button>
           </div>
+
           <div class="flex items-center gap-3">
             <button
               type="button"
@@ -303,12 +316,12 @@
 
                   <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                     <span class="text-xs font-mono text-slate-400 font-semibold">
-                      @if (item.product.isWeighted) {
-                        <span>{{ item.quantity.toFixed(3) }} kg × €{{ (item.product.price || 0).toFixed(2) }}</span>
-                      } @else {
-                        <span>{{ item.quantity }} × €{{ (item.product.price || 0).toFixed(2) }}</span>
-                      }
-                    </span>
+  @if (item.product.isWeighted) {
+    <span>{{ item.quantity.toFixed(3) }} kg × €{{ ((item.unitPrice ?? cart.resolveEffectiveUnitPrice(item.product)) || 0).toFixed(2) }}</span>
+  } @else {
+    <span>{{ item.quantity }} × €{{ ((item.unitPrice ?? cart.resolveEffectiveUnitPrice(item.product)) || 0).toFixed(2) }}</span>
+  }
+</span>
 
                     <button 
                       type="button" 
@@ -354,8 +367,8 @@
 
               <!-- Line Total -->
               <span class="w-16 sm:w-20 text-right font-mono font-black text-sm sm:text-base text-emerald-400 shrink-0">
-                €{{ ((item.product.price || 0) * item.quantity).toFixed(2) }}
-              </span>
+  €{{ ((item.unitPrice ?? cart.resolveEffectiveUnitPrice(item.product)) * item.quantity).toFixed(2) }}
+</span>
             </div>
           } @empty {
             <div class="h-full flex flex-col items-center justify-center text-slate-600 gap-2 py-8">
@@ -530,12 +543,12 @@
     </div>
 
     <!-- STICKY MOBILE BOTTOM ACTION BAR (< lg): Pay + 1.1/9.3/10.1 Bridge -->
-    <div class="lg:hidden grid grid-cols-12 gap-2 pt-1 shrink-0">
+    <div class="lg:hidden grid grid-cols-12 gap-2 pt-1 pb-[calc(0.35rem+env(safe-area-inset-bottom))] shrink-0 bg-slate-950">
       <button
         type="button"
         (click)="openInvoiceBridgeSelector()"
         [disabled]="cart.items().length === 0"
-        class="col-span-5 h-13 px-3 rounded-2xl bg-amber-950/90 border-2 border-amber-600/60 disabled:opacity-40 text-amber-300 font-black text-xs uppercase tracking-wider flex flex-col items-center justify-center cursor-pointer active:scale-95"
+        class="col-span-5 h-12 px-2.5 rounded-2xl bg-amber-950/90 border-2 border-amber-600/60 disabled:opacity-40 text-amber-300 font-black text-xs uppercase tracking-wider flex flex-col items-center justify-center cursor-pointer active:scale-95"
       >
         <span>📄 Τιμολ. / Δ.Α.</span>
         <span class="text-[9px] font-mono text-amber-400/80">1.1 • 9.3 • 10.1</span>
@@ -545,7 +558,7 @@
         type="button"
         (click)="openPayment()"
         [disabled]="cart.items().length === 0"
-        class="col-span-7 h-13 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-between cursor-pointer active:scale-95 shadow-lg shadow-emerald-500/20"
+        class="col-span-7 h-12 px-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-between cursor-pointer active:scale-95 shadow-lg shadow-emerald-500/20"
       >
         <span>💳 ΠΛΗΡΩΜΗ</span>
         <span class="font-mono text-base font-black">€{{ cart.grandTotal().toFixed(2) }}</span>
@@ -805,6 +818,140 @@
           <span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs font-bold">10.1</span>
         </button>
       </div>
+    </div>
+  </div>
+}
+<!-- MOBILE TOOLS DRAWER ("☰ Εργαλεία") -->
+@if (showMobileToolsMenu()) {
+  <div
+    class="fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-sm flex flex-col justify-end p-3 select-none"
+    (click)="showMobileToolsMenu.set(false)"
+  >
+    <div
+      class="bg-slate-900 border-2 border-slate-700 rounded-3xl w-full max-w-md mx-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2.5 shadow-2xl max-h-[85dvh] overflow-y-auto"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="flex items-center justify-between pb-2.5 border-b border-slate-800">
+        <div>
+          <h3 class="text-sm font-black text-white uppercase tracking-wider">☰ Εργαλεία Ταμείου</h3>
+          <p class="text-[11px] font-mono text-slate-400">{{ shiftService.currentCashier()?.name || 'Ταμίας' }}</p>
+        </div>
+        <button
+          type="button"
+          (click)="showMobileToolsMenu.set(false)"
+          class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center justify-center cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- 2-Column Mobile Action Grid -->
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          (click)="showMobileToolsMenu.set(false); showCustomerHubModal.set(true)"
+          class="p-3 rounded-2xl bg-slate-950 border border-amber-700/50 text-left flex flex-col gap-1 active:scale-95 cursor-pointer"
+        >
+          <span class="text-lg">👥</span>
+          <span class="text-xs font-black text-slate-100">Πελάτες &amp; ΑΦΜ</span>
+          <span class="text-[10px] font-mono text-slate-400">Loyalty &amp; Βερεσέ</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="showMobileToolsMenu.set(false); openPriceCheck()"
+          class="p-3 rounded-2xl bg-slate-950 border border-sky-700/50 text-left flex flex-col gap-1 active:scale-95 cursor-pointer"
+        >
+          <span class="text-lg">🔍</span>
+          <span class="text-xs font-black text-slate-100">Έλεγχος Τιμής</span>
+          <span class="text-[10px] font-mono text-slate-400">Scan Check</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="showMobileToolsMenu.set(false); showCashDrawerModal.set(true)"
+          class="p-3 rounded-2xl bg-slate-950 border border-emerald-700/50 text-left flex flex-col gap-1 active:scale-95 cursor-pointer"
+        >
+          <span class="text-lg">💵</span>
+          <span class="text-xs font-black text-slate-100">Κινήσεις Ταμείου</span>
+          <span class="text-[10px] font-mono text-slate-400">Εισροές / Εκροές</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="showMobileToolsMenu.set(false); toggleHoldTicket()"
+          class="p-3 rounded-2xl bg-slate-950 border border-violet-700/50 text-left flex flex-col gap-1 active:scale-95 cursor-pointer"
+        >
+          <span class="text-lg">📌</span>
+          <span class="text-xs font-black text-slate-100">{{ cart.items().length > 0 ? 'Hold Ticket' : 'Recall Ticket' }}</span>
+          <span class="text-[10px] font-mono text-slate-400">{{ cart.heldTickets().length }} Σταθμευμένα</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="showMobileToolsMenu.set(false); openCartDiscountModal()"
+          [disabled]="cart.items().length === 0"
+          class="p-3 rounded-2xl bg-slate-950 border border-slate-800 disabled:opacity-40 text-left flex flex-col gap-1 active:scale-95 cursor-pointer"
+        >
+          <span class="text-lg">🏷️</span>
+          <span class="text-xs font-black text-slate-100">Έκπτωση Καλαθιού</span>
+          <span class="text-[10px] font-mono text-amber-400">{{ cart.cartDiscountPercent() > 0 ? ('-' + cart.cartDiscountPercent() + '%') : '0%' }}</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="showMobileToolsMenu.set(false); handleForceCatalogPull()"
+          [disabled]="!syncService.isOnline() || syncService.isSyncing()"
+          class="p-3 rounded-2xl bg-slate-950 border border-indigo-700/50 disabled:opacity-40 text-left flex flex-col gap-1 active:scale-95 cursor-pointer"
+        >
+          <span class="text-lg">🔄</span>
+          <span class="text-xs font-black text-slate-100">Λήψη Καταλόγου</span>
+          <span class="text-[10px] font-mono text-slate-400">Cloud Sync</span>
+        </button>
+      </div>
+
+      <!-- Admin-Only Controls -->
+      @if (shiftService.isAdmin()) {
+        <div class="pt-2 border-t border-slate-800 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            routerLink="/inventory"
+            (click)="showMobileToolsMenu.set(false)"
+            class="p-3 rounded-2xl bg-slate-950 border border-amber-500/30 text-left flex items-center gap-2.5 active:scale-95 cursor-pointer"
+          >
+            <span class="text-lg">📦</span>
+            <span class="text-xs font-black text-amber-300">Αποθήκη</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="showMobileToolsMenu.set(false); openShiftHandover()"
+            class="p-3 rounded-2xl bg-slate-950 border border-slate-700 text-left flex items-center gap-2.5 active:scale-95 cursor-pointer"
+          >
+            <span class="text-lg">📋</span>
+            <span class="text-xs font-black text-slate-200">Βάρδια (Χ/Ζ)</span>
+          </button>
+
+          <button
+            type="button"
+            routerLink="/fiscal-settings"
+            (click)="showMobileToolsMenu.set(false)"
+            class="p-3 rounded-2xl bg-slate-950 border border-sky-500/30 text-left flex items-center gap-2.5 active:scale-95 cursor-pointer"
+          >
+            <span class="text-lg">🧾</span>
+            <span class="text-xs font-black text-sky-300">ΦΗΜ / myDATA</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="showMobileToolsMenu.set(false); openEmployeeModal()"
+            class="p-3 rounded-2xl bg-slate-950 border border-slate-700 text-left flex items-center gap-2.5 active:scale-95 cursor-pointer"
+          >
+            <span class="text-lg">👤</span>
+            <span class="text-xs font-black text-slate-200">Υπάλληλοι</span>
+          </button>
+        </div>
+      }
     </div>
   </div>
 }
