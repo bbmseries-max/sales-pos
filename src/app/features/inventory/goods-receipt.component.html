@@ -1,51 +1,69 @@
-<div class="h-full flex flex-col p-6 bg-slate-950 text-slate-100 space-y-5 overflow-hidden">
+<div class="h-dvh w-full flex flex-col p-3 sm:p-5 lg:p-6 bg-slate-950 text-slate-100 space-y-3 sm:space-y-4 lg:space-y-5 overflow-hidden">
   
-  <!-- Header & Actions -->
-  <div class="flex justify-between items-center pb-4 border-b border-slate-800 shrink-0">
-    <div class="flex items-center gap-3">
-      <!-- Back to POS -->
-      <button 
-        type="button"
-        routerLink="/pos" 
-        class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 hover:border-slate-500 active:scale-95 transition-all shadow-sm cursor-pointer">
-        <span class="text-base font-black">←</span>
-        <span>Ταμείο</span>
-      </button>
+  <!-- Header & Actions (Stacks cleanly on phone, single row on desktop) -->
+  <div class="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3 pb-3 sm:pb-4 border-b border-slate-800 shrink-0">
+    
+    <!-- Top Row on Mobile: Back buttons + New PO button -->
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <button 
+          type="button"
+          routerLink="/pos" 
+          class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 hover:border-slate-500 active:scale-95 transition-all shadow-sm cursor-pointer">
+          <span class="font-black">←</span>
+          <span>Ταμείο</span>
+        </button>
 
-      <!-- Back to Inventory -->
+        <button 
+          type="button"
+          routerLink="/inventory" 
+          class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 hover:border-slate-500 active:scale-95 transition-all shadow-sm cursor-pointer">
+          <span>📦</span>
+          <span>Αποθήκη</span>
+        </button>
+      </div>
+
+      <!-- Mobile "+ Νέα" CTA -->
       <button 
         type="button"
-        routerLink="/inventory" 
-        class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 hover:border-slate-500 active:scale-95 transition-all shadow-sm cursor-pointer">
-        <span class="text-base">📦</span>
-        <span>Αποθήκη</span>
+        (click)="openNewPO()"
+        class="lg:hidden h-9 px-3.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-black text-xs rounded-xl shadow-lg transition flex items-center gap-1.5 cursor-pointer shrink-0"
+      >
+        <span>+ ΝΕΑ ΠΑΡΑΓΓΕΛΙΑ</span>
       </button>
     </div>
     
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-xl">
+    <!-- Page Title -->
+    <div class="flex items-center gap-2.5 sm:gap-3">
+      <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-lg sm:text-xl shrink-0">
         🚚
       </div>
-      <div>
-        <h2 class="text-lg font-black tracking-wide text-slate-100 uppercase">Παραγγελίες &amp; Παραλαβές Προμηθευτών</h2>
-        <p class="text-xs font-mono text-slate-400">Δελτία Αποστολής, Ενημέρωση Αποθέματος &amp; Έλεγχος Κόστους</p>
+      <div class="min-w-0">
+        <h2 class="text-sm sm:text-lg font-black tracking-wide text-slate-100 uppercase truncate">
+          Παραγγελίες &amp; Παραλαβές Προμηθευτών
+        </h2>
+        <p class="text-[11px] sm:text-xs font-mono text-slate-400 truncate">
+          Δελτία Αποστολής, Ενημέρωση Αποθέματος &amp; Έλεγχος Κόστους
+        </p>
       </div>
     </div>
 
+    <!-- Desktop "+ Νέα Παραγγελία" CTA -->
     <button 
+      type="button"
       (click)="openNewPO()"
-      class="h-11 px-5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-black text-xs rounded-xl shadow-lg transition flex items-center gap-2 cursor-pointer"
+      class="hidden lg:flex h-11 px-5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-black text-xs rounded-xl shadow-lg transition items-center gap-2 cursor-pointer shrink-0"
     >
       <span>+ ΝΕΑ ΠΑΡΑΓΓΕΛΙΑ ΠΡΟΜΗΘΕΥΤΗ</span>
     </button>
   </div>
 
   <!-- Grouped Delivery Documents Stream -->
-  <div class="flex-1 bg-slate-900/60 border border-slate-800 rounded-3xl overflow-hidden flex flex-col min-h-0 shadow-xl">
-    <div class="flex-1 overflow-y-auto min-h-0 p-4 space-y-3">
+  <div class="flex-1 bg-slate-900/60 border border-slate-800 rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col min-h-0 shadow-xl">
+    <div class="flex-1 overflow-y-auto min-h-0 p-2.5 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3">
       
       @if (orderService.purchaseOrders().length === 0) {
-        <div class="h-64 flex flex-col items-center justify-center text-slate-500 text-sm space-y-2">
+        <div class="h-64 flex flex-col items-center justify-center text-slate-500 text-sm space-y-2 text-center px-4">
           <span class="text-4xl">📄</span>
           <span>Δεν υπάρχουν καταχωρημένες παραγγελίες ή παραλαβές προμηθευτών.</span>
         </div>
@@ -55,17 +73,17 @@
         <div class="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl overflow-hidden transition shadow-md">
           
           <!-- Document Card Header -->
-          <div class="p-4 bg-slate-850 flex flex-wrap items-center justify-between gap-4 select-none">
-            <div class="flex items-center gap-3.5">
-              <div class="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-xl shrink-0">
+          <div class="p-3 sm:p-4 bg-slate-850 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 select-none">
+            <div class="flex items-start sm:items-center gap-3 min-w-0">
+              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-lg sm:text-xl shrink-0">
                 {{ po.status === 'RECEIVED' ? '📦' : '📝' }}
               </div>
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-black text-sm text-slate-100 uppercase tracking-wide">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                  <span class="font-black text-xs sm:text-sm text-slate-100 uppercase tracking-wide">
                     {{ po.invoiceNumber ? 'ΠΑΡΑΣΤΑΤΙΚΟ: ' + po.invoiceNumber : 'ΠΑΡΑΓΓΕΛΙΑ: #' + po.id }}
                   </span>
-                  <span class="text-xs px-2.5 py-0.5 rounded-lg bg-indigo-950 border border-indigo-800 text-indigo-300 font-mono font-bold">
+                  <span class="text-[11px] sm:text-xs px-2 py-0.5 rounded-lg bg-indigo-950 border border-indigo-800 text-indigo-300 font-mono font-bold">
                     {{ po.supplierName }}
                   </span>
                   <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold border font-mono"
@@ -80,7 +98,7 @@
                   </span>
                 </div>
                 
-                <div class="text-[11px] font-mono text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                <div class="text-[11px] font-mono text-slate-400 mt-1 flex items-center gap-1.5 sm:gap-2 flex-wrap">
                   <span>📅 {{ po.orderDate }}</span>
                   <span class="text-slate-600">•</span>
                   <span>ΑΦΜ: {{ po.supplierAfm || '—' }}</span>
@@ -94,31 +112,62 @@
               </div>
             </div>
 
-            <div class="flex items-center gap-4 ml-auto">
-              <div class="text-right font-mono">
-                <span class="text-[10px] uppercase text-slate-400 block">Αξια Παραστατικου</span>
-                <span class="text-lg font-black text-emerald-400">€{{ (po.grandTotalCost || 0).toFixed(2) }}</span>
+            <div class="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800/80">
+              <div class="text-left sm:text-right font-mono">
+                <span class="text-[10px] uppercase text-slate-400 block">Αξία Παραστατικού</span>
+                <span class="text-base sm:text-lg font-black text-emerald-400">€{{ (po.grandTotalCost || 0).toFixed(2) }}</span>
               </div>
 
               @if (po.status !== 'RECEIVED') {
                 <button 
                   type="button" 
                   (click)="openReceiveDelivery(po)"
-                  class="h-9 px-4 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-black text-xs rounded-xl transition active:scale-95 cursor-pointer shadow-md flex items-center gap-1.5"
+                  class="h-10 px-4 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-black text-xs rounded-xl transition active:scale-95 cursor-pointer shadow-md flex items-center gap-1.5 shrink-0"
                 >
                   <span>📦</span>
                   <span>ΠΑΡΑΛΑΒΗ</span>
                 </button>
               } @else {
-                <span class="text-xs font-mono font-bold text-slate-500 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
+                <span class="text-xs font-mono font-bold text-slate-500 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 shrink-0">
                   Ολοκληρωμένο
                 </span>
               }
             </div>
           </div>
 
-          <!-- Document Line Items Breakdown Table -->
-          <div class="border-t border-slate-800 bg-slate-950/70 p-3">
+          <!-- MOBILE LINE ITEMS CARDS (< lg) -->
+          <div class="lg:hidden border-t border-slate-800 bg-slate-950/70 p-2.5 space-y-2">
+            @for (item of po.items; track item.productId) {
+              <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800/80 space-y-1.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <span class="text-xs font-bold text-slate-100 block leading-snug">{{ item.name }}</span>
+                    <span class="text-[10px] font-mono text-slate-500">{{ item.barcode || 'Χωρίς Barcode' }}</span>
+                  </div>
+                  <span class="font-mono text-xs font-black text-emerald-400 shrink-0">
+                    €{{ (((item.receivedQty || item.orderedQty) * (item.unitCost || 0))).toFixed(2) }}
+                  </span>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 text-[11px] font-mono bg-slate-950 px-2 py-1.5 rounded-lg text-center">
+                  <div>
+                    <span class="text-slate-500 block text-[9px]">Παραγγ./Παραλ.</span>
+                    <span class="text-slate-300 font-bold">{{ item.orderedQty }} / <span [class.text-emerald-400]="item.receivedQty > 0">{{ item.receivedQty }}</span></span>
+                  </div>
+                  <div class="border-x border-slate-800">
+                    <span class="text-slate-500 block text-[9px]">Κόστος</span>
+                    <span class="text-slate-200 font-bold">€{{ (item.unitCost || 0).toFixed(2) }}</span>
+                  </div>
+                  <div>
+                    <span class="text-slate-500 block text-[9px]">Λήξη</span>
+                    <span class="text-slate-400">{{ item.expiryDate || '—' }}</span>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- DESKTOP LINE ITEMS TABLE (lg+) -->
+          <div class="hidden lg:block border-t border-slate-800 bg-slate-950/70 p-3">
             <table class="w-full text-left border-collapse text-xs font-mono">
               <thead class="text-slate-500 uppercase border-b border-slate-800 text-[10px]">
                 <tr>
@@ -160,19 +209,17 @@
 
   <!-- MODAL 1: NEW PURCHASE ORDER -->
   @if (showNewPOModal()) {
-    <div class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div class="bg-slate-900 border-2 border-slate-700 rounded-3xl w-full max-w-3xl p-6 space-y-4 shadow-2xl flex flex-col max-h-[90vh] overflow-y-auto">
+    <div class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-2.5 sm:p-4">
+      <div class="bg-slate-900 border-2 border-slate-700 rounded-2xl sm:rounded-3xl w-full max-w-3xl p-4 sm:p-6 space-y-3.5 sm:space-y-4 shadow-2xl flex flex-col max-h-[92dvh] overflow-y-auto">
         
         <!-- Modal Header -->
-        <div class="flex justify-between items-center pb-2 border-b border-slate-800">
-          <h3 class="text-sm font-black text-indigo-400 uppercase tracking-wider">Νέα Παραγγελία Προμηθευτή</h3>
-          <button (click)="showNewPOModal.set(false)" class="text-slate-400 hover:text-slate-100 font-mono text-lg cursor-pointer">✕</button>
+        <div class="flex justify-between items-center pb-2 border-b border-slate-800 shrink-0">
+          <h3 class="text-xs sm:text-sm font-black text-indigo-400 uppercase tracking-wider">Νέα Παραγγελία Προμηθευτή</h3>
+          <button (click)="showNewPOModal.set(false)" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white font-mono text-base cursor-pointer">✕</button>
         </div>
 
         <!-- Supplier Dropdown & Notes -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          
-          <!-- Supplier Selector Section -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
           <div class="space-y-1 relative z-30">
             <div class="flex justify-between items-center">
               <label class="text-[11px] font-bold text-slate-300 uppercase">Επιλογή Προμηθευτή</label>
@@ -190,14 +237,14 @@
                 <button 
                   type="button" 
                   (click)="toggleSupplierDropdown()"
-                  class="w-full h-12 bg-slate-950 hover:bg-slate-900 border-2 border-slate-700 hover:border-indigo-500 rounded-xl px-3.5 flex items-center justify-between text-xs font-mono text-slate-100 transition cursor-pointer shadow-inner"
+                  class="w-full h-11 bg-slate-950 hover:bg-slate-900 border-2 border-slate-700 hover:border-indigo-500 rounded-xl px-3.5 flex items-center justify-between text-xs font-mono text-slate-100 transition cursor-pointer shadow-inner"
                 >
                   <span class="truncate font-bold text-slate-100">{{ getSelectedSupplierName() }}</span>
                   <span class="text-slate-400 ml-2 text-xs transition-transform duration-200" [class.rotate-180]="isSupplierDropdownOpen()">▼</span>
                 </button>
 
                 @if (isSupplierDropdownOpen()) {
-                  <div class="absolute left-0 right-0 top-14 bg-slate-900 border-2 border-indigo-500/80 rounded-2xl shadow-2xl z-50 max-h-56 overflow-y-auto divide-y divide-slate-800 p-1.5 animate-in fade-in zoom-in-95">
+                  <div class="absolute left-0 right-0 top-12 bg-slate-900 border-2 border-indigo-500/80 rounded-2xl shadow-2xl z-50 max-h-56 overflow-y-auto divide-y divide-slate-800 p-1.5">
                     @if (orderService.suppliers().length === 0) {
                       <div class="p-3 text-center text-xs text-slate-400 font-mono">
                         Δεν βρέθηκαν προμηθευτές.
@@ -250,37 +297,32 @@
             }
           </div>
 
-          <!-- Notes -->
           <div class="space-y-1">
-            <label class="text-[11px] font-bold text-slate-300 uppercase block">Σημειώσεις / Οδηγίες Παράδοσης</label>
+            <label class="text-[11px] font-bold text-slate-300 uppercase block">Σημειώσεις / Οδηγίες</label>
             <input 
               type="text" 
-              placeholder="π.χ. Παράδοση πρωί Πέμπτης, προσοχή στα ψυγεία..." 
+              placeholder="π.χ. Παράδοση πρωί Πέμπτης..." 
               [(ngModel)]="newPoNotes"
-              class="w-full h-12 bg-slate-950 border-2 border-slate-700 focus:border-indigo-500 rounded-xl px-3 text-xs font-mono text-slate-100 focus:outline-none transition shadow-inner"
+              class="w-full h-11 bg-slate-950 border-2 border-slate-700 focus:border-indigo-500 rounded-xl px-3 text-xs font-mono text-slate-100 focus:outline-none transition shadow-inner"
             />
           </div>
-
         </div>
 
-        <!-- Catalog Quick Add Section with Fast Search Filter -->
-        <div class="space-y-2 pt-1">
+        <!-- Catalog Quick Add Section -->
+        <div class="space-y-2">
           <div class="flex justify-between items-center">
-            <label class="text-[11px] font-bold text-slate-300 uppercase">
-              🔍 Προσθήκη Προϊόντων στην Παραγγελία
-            </label>
+            <label class="text-[11px] font-bold text-slate-300 uppercase">🔍 Προσθήκη Προϊόντων</label>
             <span class="text-[10px] font-mono text-slate-400">
               Εμφάνιση: <strong class="text-indigo-400">{{ filteredCatalogProducts().length }}</strong> ειδών
             </span>
           </div>
 
-          <!-- Search Input Bar -->
           <div class="relative">
             <input 
               type="text" 
               [ngModel]="poProductSearch()" 
               (ngModelChange)="onPoSearchChange($event)"
-              placeholder="Πληκτρολογήστε όνομα, barcode ή μάρκα για άμεση εύρεση..." 
+              placeholder="Όνομα, barcode ή μάρκα..." 
               class="w-full h-10 bg-slate-950 border border-slate-700/80 focus:border-indigo-500 rounded-xl pl-9 pr-8 text-xs font-mono text-slate-100 placeholder-slate-500 focus:outline-none transition shadow-inner"
             />
             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs">🔎</span>
@@ -292,36 +334,64 @@
                 ✕
               </button>
             }
-            @if (scanError(); as err) {
-  <div class="p-2.5 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-300 text-xs font-mono font-bold col-span-2">
-    ⚠️ {{ err }}
-  </div>
-}
           </div>
 
-          <!-- Filtered Chips (Smooth Scrolling & Fast) -->
-          <div class="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-2 bg-slate-950 rounded-xl border border-slate-800/80 shadow-inner">
+          @if (scanError(); as err) {
+            <div class="p-2.5 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-300 text-xs font-mono font-bold">
+              ⚠️ {{ err }}
+            </div>
+          }
+
+          <div class="flex flex-wrap gap-1.5 sm:gap-2 max-h-32 overflow-y-auto p-2 bg-slate-950 rounded-xl border border-slate-800/80 shadow-inner">
             @for (p of filteredCatalogProducts(); track p.id) {
               <button 
                 type="button" 
                 (click)="addDraftItem(p)"
-                class="px-3 py-1.5 bg-slate-900 hover:bg-indigo-950 hover:border-indigo-500 active:scale-95 border border-slate-800 rounded-lg text-xs font-mono text-slate-200 transition cursor-pointer flex items-center gap-1.5 shadow-sm group"
+                class="px-2.5 py-1.5 bg-slate-900 hover:bg-indigo-950 hover:border-indigo-500 active:scale-95 border border-slate-800 rounded-lg text-xs font-mono text-slate-200 transition cursor-pointer flex items-center gap-1.5 shadow-sm group"
               >
                 <span class="text-indigo-400 group-hover:text-indigo-300 font-bold">+</span>
-                <span class="truncate max-w-[200px]">{{ p.name }}</span>
-                <span class="text-[10px] text-slate-500 font-normal">({{ p.barcode || 'χωρίς barcode' }})</span>
+                <span class="truncate max-w-[160px] sm:max-w-[200px]">{{ p.name }}</span>
+                <span class="hidden sm:inline text-[10px] text-slate-500 font-normal">({{ p.barcode || '—' }})</span>
               </button>
             } @empty {
-              <div class="w-full p-4 text-center text-slate-500 text-xs font-mono">
+              <div class="w-full p-3 text-center text-slate-500 text-xs font-mono">
                 Δεν βρέθηκαν προϊόντα με όρο «{{ poProductSearch() }}».
               </div>
             }
           </div>
         </div>
 
-        <!-- Draft PO Items Table -->
+        <!-- Draft PO Items: Mobile Cards (< md) + Desktop Table (md+) -->
         <div class="flex-1 overflow-y-auto border border-slate-800 rounded-2xl bg-slate-950 min-h-[140px] shadow-inner">
-          <table class="w-full text-left text-xs font-mono">
+          <!-- Mobile Cards (< md) -->
+          <div class="md:hidden p-2.5 space-y-2">
+            @if (poDraftItems().length === 0) {
+              <div class="p-6 text-center text-xs font-mono text-slate-500">
+                Δεν έχετε προσθέσει προϊόντα στην παραγγελία ακόμα.
+              </div>
+            }
+            @for (item of poDraftItems(); track item.productId) {
+              <div class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <span class="text-xs font-bold text-slate-100 leading-snug">{{ item.name }}</span>
+                  <button (click)="removeDraftItem(item.productId)" class="text-rose-400 font-bold px-1.5 cursor-pointer shrink-0">✕</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2 font-mono text-xs">
+                  <div>
+                    <label class="block text-[10px] text-slate-400 mb-0.5">Ποσότητα</label>
+                    <input type="number" [(ngModel)]="item.orderedQty" class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-2 text-center text-slate-100 font-bold" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-slate-400 mb-0.5">Κόστος (€)</label>
+                    <input type="number" step="0.05" [(ngModel)]="item.unitCost" class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-2 text-center text-slate-100 font-bold" />
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Desktop Table (md+) -->
+          <table class="hidden md:table w-full text-left text-xs font-mono">
             <thead class="sticky top-0 bg-slate-900 border-b border-slate-800 text-slate-400">
               <tr>
                 <th class="p-3">Προϊόν</th>
@@ -342,24 +412,13 @@
                 <tr class="hover:bg-slate-900/40 transition">
                   <td class="p-3 text-slate-200 font-bold">{{ item.name }}</td>
                   <td class="p-3 text-center">
-                    <input 
-                      type="number" 
-                      [(ngModel)]="item.orderedQty" 
-                      class="w-20 h-8 bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded px-2 text-center text-slate-100 font-bold" 
-                    />
+                    <input type="number" [(ngModel)]="item.orderedQty" class="w-20 h-8 bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded px-2 text-center text-slate-100 font-bold" />
                   </td>
                   <td class="p-3 text-center">
-                    <input 
-                      type="number" 
-                      step="0.05" 
-                      [(ngModel)]="item.unitCost" 
-                      class="w-24 h-8 bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded px-2 text-center text-slate-100 font-bold" 
-                    />
+                    <input type="number" step="0.05" [(ngModel)]="item.unitCost" class="w-24 h-8 bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded px-2 text-center text-slate-100 font-bold" />
                   </td>
                   <td class="p-3 text-right">
-                    <button (click)="removeDraftItem(item.productId)" class="text-red-400 hover:text-red-300 font-bold px-2 py-1 cursor-pointer">
-                      ✕
-                    </button>
+                    <button (click)="removeDraftItem(item.productId)" class="text-red-400 hover:text-red-300 font-bold px-2 py-1 cursor-pointer">✕</button>
                   </td>
                 </tr>
               }
@@ -368,17 +427,17 @@
         </div>
 
         <!-- Action Footer -->
-        <div class="flex justify-end gap-3 pt-3 border-t border-slate-800">
+        <div class="flex justify-end gap-2 sm:gap-3 pt-2 border-t border-slate-800 shrink-0">
           <button 
             (click)="showNewPOModal.set(false)" 
-            class="h-11 px-5 bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-bold rounded-xl cursor-pointer transition"
+            class="h-11 px-4 sm:px-5 bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-bold rounded-xl cursor-pointer transition"
           >
             Ακύρωση
           </button>
           <button 
             (click)="savePO()" 
             [disabled]="poDraftItems().length === 0" 
-            class="h-11 px-6 bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 disabled:pointer-events-none text-white font-black text-xs rounded-xl shadow-lg transition cursor-pointer"
+            class="h-11 px-4 sm:px-6 bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 disabled:pointer-events-none text-white font-black text-xs rounded-xl shadow-lg transition cursor-pointer"
           >
             ΑΠΟΘΗΚΕΥΣΗ ΠΑΡΑΓΓΕΛΙΑΣ
           </button>
@@ -390,25 +449,25 @@
 
   <!-- MODAL 2: RECEIVE DELIVERY / GOODS RECEIPT -->
   @if (showReceiveModal()) {
-    <div class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div class="bg-slate-900 border-2 border-slate-700 rounded-3xl w-full max-w-3xl p-6 space-y-4 shadow-2xl flex flex-col max-h-[90vh]">
-        <div class="flex justify-between items-center pb-2 border-b border-slate-800">
-          <div>
-            <h3 class="text-sm font-black text-emerald-400 uppercase">Παραλαβή Εμπορευμάτων &amp; Απογραφή</h3>
-            <p class="text-[11px] font-mono text-slate-400">{{ activePO()?.supplierName }} ({{ activePO()?.id }})</p>
+    <div class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-2.5 sm:p-4">
+      <div class="bg-slate-900 border-2 border-slate-700 rounded-2xl sm:rounded-3xl w-full max-w-3xl p-4 sm:p-6 space-y-3.5 sm:space-y-4 shadow-2xl flex flex-col max-h-[92dvh]">
+        <div class="flex justify-between items-center pb-2 border-b border-slate-800 shrink-0">
+          <div class="min-w-0 pr-2">
+            <h3 class="text-xs sm:text-sm font-black text-emerald-400 uppercase truncate">Παραλαβή Εμπορευμάτων &amp; Απογραφή</h3>
+            <p class="text-[11px] font-mono text-slate-400 truncate">{{ activePO()?.supplierName }} ({{ activePO()?.id }})</p>
           </div>
-          <button (click)="showReceiveModal.set(false)" class="text-slate-400 hover:text-slate-100 font-mono text-lg cursor-pointer">✕</button>
+          <button (click)="showReceiveModal.set(false)" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white font-mono text-base cursor-pointer shrink-0">✕</button>
         </div>
 
-        <!-- Invoice / Delivery Note Input -->
-        <div class="grid grid-cols-2 gap-3">
+        <!-- Invoice / Delivery Note Input (1 col on phone, 2 cols on sm+) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 shrink-0">
           <div>
             <label class="text-[11px] font-bold text-slate-400 uppercase block mb-1">Αρ. Δελτίου Αποστολής / Τιμολογίου</label>
             <input 
               type="text" 
               placeholder="π.χ. ΔΑ-98412" 
               [(ngModel)]="deliveryInvoiceNo" 
-              class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs font-mono text-slate-100 focus:outline-none focus:border-emerald-500" 
+              class="w-full h-10 sm:h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs font-mono text-slate-100 focus:outline-none focus:border-emerald-500" 
             />
           </div>
           <div>
@@ -419,14 +478,43 @@
               [ngModel]="scanReceivingBarcode()" 
               (ngModelChange)="scanReceivingBarcode.set($event)" 
               (keydown.enter)="onScanDeliverItem()" 
-              class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs font-mono text-slate-100 focus:outline-none focus:border-emerald-500" 
+              class="w-full h-10 sm:h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs font-mono text-slate-100 focus:outline-none focus:border-emerald-500" 
             />
           </div>
         </div>
 
-        <!-- Verification Table -->
-        <div class="flex-1 overflow-y-auto border border-slate-800 rounded-2xl bg-slate-950 min-h-48">
-          <table class="w-full text-left text-xs font-mono">
+        <!-- Verification List: Mobile Cards (< md) + Desktop Table (md+) -->
+        <div class="flex-1 overflow-y-auto border border-slate-800 rounded-2xl bg-slate-950 min-h-40">
+          <!-- Mobile Cards (< md) -->
+          <div class="md:hidden p-2.5 space-y-2.5">
+            @for (item of receivingItems(); track item.productId) {
+              <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <span class="text-xs font-bold text-slate-100 leading-snug">{{ item.name }}</span>
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+                    Παραγγ: {{ item.orderedQty }}
+                  </span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 font-mono text-xs">
+                  <div>
+                    <label class="block text-[9px] uppercase text-emerald-400 mb-0.5">Παραλαβή</label>
+                    <input type="number" [(ngModel)]="item.receivedQty" class="w-full h-9 bg-slate-950 border border-emerald-500/60 rounded-lg px-1.5 text-center text-emerald-400 font-bold" />
+                  </div>
+                  <div>
+                    <label class="block text-[9px] uppercase text-slate-400 mb-0.5">Κόστος (€)</label>
+                    <input type="number" step="0.05" [(ngModel)]="item.unitCost" class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-1.5 text-center text-slate-100 font-bold" />
+                  </div>
+                  <div>
+                    <label class="block text-[9px] uppercase text-slate-400 mb-0.5">Ημ. Λήξης</label>
+                    <input type="date" [(ngModel)]="item.expiryDate" class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-1 text-slate-200 text-[10px]" />
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Desktop Table (md+) -->
+          <table class="hidden md:table w-full text-left text-xs font-mono">
             <thead class="bg-slate-900 text-slate-400 sticky top-0">
               <tr>
                 <th class="p-2.5">Είδος</th>
@@ -442,26 +530,13 @@
                   <td class="p-2.5 font-bold text-slate-100">{{ item.name }}</td>
                   <td class="p-2.5 text-center text-slate-400">{{ item.orderedQty }}</td>
                   <td class="p-2.5 text-center">
-                    <input 
-                      type="number" 
-                      [(ngModel)]="item.receivedQty" 
-                      class="w-20 h-8 bg-slate-900 border border-emerald-500/60 rounded px-2 text-center text-emerald-400 font-bold" 
-                    />
+                    <input type="number" [(ngModel)]="item.receivedQty" class="w-20 h-8 bg-slate-900 border border-emerald-500/60 rounded px-2 text-center text-emerald-400 font-bold" />
                   </td>
                   <td class="p-2.5">
-                    <input 
-                      type="number" 
-                      step="0.05" 
-                      [(ngModel)]="item.unitCost" 
-                      class="w-24 h-8 bg-slate-900 border border-slate-700 rounded px-2 text-center text-slate-100 font-bold" 
-                    />
+                    <input type="number" step="0.05" [(ngModel)]="item.unitCost" class="w-24 h-8 bg-slate-900 border border-slate-700 rounded px-2 text-center text-slate-100 font-bold" />
                   </td>
                   <td class="p-2.5">
-                    <input 
-                      type="date" 
-                      [(ngModel)]="item.expiryDate" 
-                      class="h-8 bg-slate-900 border border-slate-700 rounded px-2 text-slate-200 text-[11px]" 
-                    />
+                    <input type="date" [(ngModel)]="item.expiryDate" class="h-8 bg-slate-900 border border-slate-700 rounded px-2 text-slate-200 text-[11px]" />
                   </td>
                 </tr>
               }
@@ -469,21 +544,21 @@
           </table>
         </div>
 
-        <div class="flex justify-end gap-3 pt-2 border-t border-slate-800">
-          <button (click)="showReceiveModal.set(false)" class="h-11 px-5 bg-slate-800 text-slate-300 text-xs font-bold rounded-xl cursor-pointer">Ακύρωση</button>
+        <div class="flex justify-end gap-2 sm:gap-3 pt-2 border-t border-slate-800 shrink-0">
+          <button (click)="showReceiveModal.set(false)" class="h-11 px-4 sm:px-5 bg-slate-800 text-slate-300 text-xs font-bold rounded-xl cursor-pointer">Ακύρωση</button>
           <button 
-  type="button"
-  (click)="confirmGoodsReceipt()" 
-  [disabled]="isProcessing()"
-  class="h-11 px-6 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-black text-xs rounded-xl shadow-lg transition active:scale-95 cursor-pointer flex items-center gap-2"
->
-  @if (isProcessing()) {
-    <span class="inline-block w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></span>
-    <span>ΕΝΗΜΕΡΩΣΗ ΑΠΟΘΕΜΑΤΟΣ...</span>
-  } @else {
-    <span>✔ ΟΛΟΚΛΗΡΩΣΗ ΠΑΡΑΛΑΒΗΣ &amp; ΕΝΗΜΕΡΩΣΗ ΑΠΟΘΕΜΑΤΟΣ</span>
-  }
-</button>
+            type="button"
+            (click)="confirmGoodsReceipt()" 
+            [disabled]="isProcessing()"
+            class="h-11 px-4 sm:px-6 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-black text-xs rounded-xl shadow-lg transition active:scale-95 cursor-pointer flex items-center gap-2"
+          >
+            @if (isProcessing()) {
+              <span class="inline-block w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></span>
+              <span>ΕΝΗΜΕΡΩΣΗ...</span>
+            } @else {
+              <span>✔ ΟΛΟΚΛΗΡΩΣΗ ΠΑΡΑΛΑΒΗΣ</span>
+            }
+          </button>
         </div>
       </div>
     </div>
