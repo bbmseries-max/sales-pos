@@ -11,10 +11,10 @@ import { FiscalMode, FiscalTransaction } from '../../core/models/fiscal.model';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <div class="min-h-dvh w-full bg-slate-950 text-slate-100 p-3 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] select-none">
+    <div class="h-dvh w-full overflow-y-auto bg-slate-950 text-slate-100 p-3 sm:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] select-none">
       <div class="max-w-3xl mx-auto p-4 sm:p-6 space-y-5 sm:space-y-6 bg-slate-900/90 rounded-2xl sm:rounded-3xl border border-slate-800 shadow-2xl">
         
-        <!-- Header (Stacks cleanly on phone, single row on sm+) -->
+        <!-- Header -->
         <div class="border-b border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div class="min-w-0">
             <h2 class="text-base sm:text-xl font-black text-white tracking-tight">
@@ -124,8 +124,8 @@ import { FiscalMode, FiscalTransaction } from '../../core/models/fiscal.model';
           </div>
         }
 
-        <!-- Save Button (Full-width on mobile, right-aligned on sm+) -->
-        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-1">
+        <!-- Sticky Save Bar (Always visible on mobile & desktop even when Ping banner opens) -->
+        <div class="sticky bottom-2 z-20 p-3 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700/80 shadow-xl flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
           <span class="text-xs font-mono font-bold text-emerald-400 text-center sm:text-left min-h-[18px]">
             {{ saveMessage() }}
           </span>
