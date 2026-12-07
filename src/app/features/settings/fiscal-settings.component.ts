@@ -11,87 +11,90 @@ import { FiscalMode, FiscalTransaction } from '../../core/models/fiscal.model';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <div class="min-h-screen bg-slate-100 p-4 sm:p-8">
-      <div class="max-w-3xl mx-auto p-6 space-y-6 bg-white rounded-2xl border border-slate-200 shadow-sm">
-        <!-- Header -->
-        <div class="border-b border-slate-200 pb-4 flex items-center justify-between gap-4">
-          <div>
-            <h2 class="text-xl font-bold text-slate-900">Φορολογική Σύνδεση (ΦΗΜ / ΥΠΑΗΕΣ / Α.1155)</h2>
-            <p class="text-xs text-slate-500 mt-1">
-              Ρύθμιση τρόπου έκδοσης παραστατικών &amp; διασύνδεσης με τερματικό κάρτας (EFT-POS)
+    <div class="min-h-dvh w-full bg-slate-950 text-slate-100 p-3 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] select-none">
+      <div class="max-w-3xl mx-auto p-4 sm:p-6 space-y-5 sm:space-y-6 bg-slate-900/90 rounded-2xl sm:rounded-3xl border border-slate-800 shadow-2xl">
+        
+        <!-- Header (Stacks cleanly on phone, single row on sm+) -->
+        <div class="border-b border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="text-base sm:text-xl font-black text-white tracking-tight">
+              🧾 Φορολογική Σύνδεση (ΦΗΜ / ΥΠΑΗΕΣ / Α.1155)
+            </h2>
+            <p class="text-[11px] sm:text-xs font-mono text-slate-400 mt-1">
+              Ρύθμιση έκδοσης παραστατικών &amp; διασύνδεσης με τερματικό κάρτας (EFT-POS)
             </p>
           </div>
 
           <a
-            routerLink="/"
-            class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300 transition shrink-0"
+            routerLink="/pos"
+            class="h-10 px-4 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-200 hover:bg-slate-700 active:scale-95 border border-slate-700 transition inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-auto"
           >
-            &larr; Επιστροφή στο Ταμείο
+            <span>&larr; Επιστροφή στο Ταμείο</span>
           </a>
         </div>
 
         <!-- Mode Selector -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
           <button
             type="button"
             (click)="fiscalMode.set('NONE')"
             [class]="fiscalMode() === 'NONE'
-              ? 'border-sky-600 bg-sky-50 text-sky-900 ring-2 ring-sky-600/20'
-              : 'border-slate-200 hover:bg-slate-50 text-slate-700'"
-            class="p-4 rounded-xl border text-left transition"
+              ? 'border-sky-500 bg-sky-950/60 text-sky-100 ring-2 ring-sky-500/30'
+              : 'border-slate-800 bg-slate-950/70 hover:bg-slate-900 text-slate-300'"
+            class="p-3.5 sm:p-4 rounded-2xl border text-left transition active:scale-[0.99] cursor-pointer"
           >
-            <div class="font-bold text-sm">1. Χωρίς ΦΗΜ (Demo)</div>
-            <div class="text-xs opacity-75 mt-1">Εκπαίδευση ή μη φορολογικά δελτία</div>
+            <div class="font-extrabold text-sm">1. Χωρίς ΦΗΜ (Demo)</div>
+            <div class="text-xs text-slate-400 mt-1">Εκπαίδευση ή μη φορολογικά δελτία</div>
           </button>
 
           <button
             type="button"
             (click)="fiscalMode.set('FHM')"
             [class]="fiscalMode() === 'FHM'
-              ? 'border-sky-600 bg-sky-50 text-sky-900 ring-2 ring-sky-600/20'
-              : 'border-slate-200 hover:bg-slate-50 text-slate-700'"
-            class="p-4 rounded-xl border text-left transition"
+              ? 'border-sky-500 bg-sky-950/60 text-sky-100 ring-2 ring-sky-500/30'
+              : 'border-slate-800 bg-slate-950/70 hover:bg-slate-900 text-slate-300'"
+            class="p-3.5 sm:p-4 rounded-2xl border text-left transition active:scale-[0.99] cursor-pointer"
           >
-            <div class="font-bold text-sm">2. Τοπικός ΦΗΜ (PHP)</div>
-            <div class="text-xs opacity-75 mt-1">ΦΗΜΑΣ / Ταμειακή + συνδεδεμένο EFT-POS</div>
+            <div class="font-extrabold text-sm">2. Τοπικός ΦΗΜ (Bridge)</div>
+            <div class="text-xs text-slate-400 mt-1">ΦΗΜΑΣ / Ταμειακή + συνδεδεμένο EFT-POS</div>
           </button>
 
           <button
             type="button"
             (click)="fiscalMode.set('PROVIDER')"
             [class]="fiscalMode() === 'PROVIDER'
-              ? 'border-sky-600 bg-sky-50 text-sky-900 ring-2 ring-sky-600/20'
-              : 'border-slate-200 hover:bg-slate-50 text-slate-700'"
-            class="p-4 rounded-xl border text-left transition"
+              ? 'border-emerald-500 bg-emerald-950/60 text-emerald-100 ring-2 ring-emerald-500/30'
+              : 'border-slate-800 bg-slate-950/70 hover:bg-slate-900 text-slate-300'"
+            class="p-3.5 sm:p-4 rounded-2xl border text-left transition active:scale-[0.99] cursor-pointer"
           >
-            <div class="font-bold text-sm">3. Πάροχος (ΥΠΑΗΕΣ)</div>
-            <div class="text-xs opacity-75 mt-1">Cloud σήμανση myDATA χωρίς ΦΗΜ</div>
+            <div class="font-extrabold text-sm">3. Πάροχος (ΥΠΑΗΕΣ)</div>
+            <div class="text-xs text-slate-400 mt-1">Cloud σήμανση myDATA χωρίς ΦΗΜ</div>
           </button>
         </div>
 
         <!-- Local FHM Bridge Configuration -->
         @if (fiscalMode() === 'FHM') {
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
+          <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3.5 sm:space-y-4">
             <div>
-              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
-                URL Τοπικού PHP Bridge (issue.php)
+              <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+                URL Τοπικού Bridge (issue.php / APK)
               </label>
               <input
-                type="text"
+                type="url"
                 [(ngModel)]="fhmEndpoint"
                 placeholder="http://127.0.0.1:18080/fhm/issue"
-                class="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-sky-600"
+                class="w-full h-11 px-3.5 text-xs sm:text-sm font-mono bg-slate-900 text-slate-100 border border-slate-700 rounded-xl focus:outline-none focus:border-sky-500"
               />
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
                   Μορφή Αποστολής Δεδομένων
                 </label>
                 <select
                   [(ngModel)]="fhmPayloadFormat"
-                  class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                  class="w-full h-11 px-3 text-xs sm:text-sm bg-slate-900 text-slate-100 border border-slate-700 rounded-xl focus:outline-none focus:border-sky-500 cursor-pointer"
                 >
                   <option value="json">JSON Body (php://input — Προτεινόμενο)</option>
                   <option value="form">Form POST ($_POST['payload'])</option>
@@ -102,16 +105,18 @@ import { FiscalMode, FiscalTransaction } from '../../core/models/fiscal.model';
                 type="button"
                 (click)="testFhmConnection()"
                 [disabled]="isPinging()"
-                class="px-4 py-2 text-sm font-bold rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
+                class="w-full h-11 px-4 text-xs sm:text-sm font-extrabold rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-sky-300 border border-sky-500/40 disabled:opacity-50 transition cursor-pointer"
               >
-                {{ isPinging() ? 'Έλεγχος...' : 'Δοκιμή Σύνδεσης ΦΗΜ (Ping)' }}
+                {{ isPinging() ? '⏳ Έλεγχος σύνδεσης...' : '📡 Δοκιμή Σύνδεσης ΦΗΜ (Ping)' }}
               </button>
             </div>
 
             @if (pingStatus()) {
               <div
-                [class]="pingStatus()!.ok ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-800 border-rose-200'"
-                class="p-3 rounded-lg border text-xs font-medium"
+                [class]="pingStatus()!.ok
+                  ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/70'
+                  : 'bg-rose-950/70 text-rose-300 border-rose-700/70'"
+                class="p-3 rounded-xl border text-xs font-mono font-bold break-words"
               >
                 {{ pingStatus()!.message }} ({{ pingStatus()!.latencyMs }} ms)
               </div>
@@ -119,26 +124,28 @@ import { FiscalMode, FiscalTransaction } from '../../core/models/fiscal.model';
           </div>
         }
 
-        <!-- Save Button -->
-        <div class="flex items-center justify-between pt-2">
-          <span class="text-xs font-bold text-emerald-700">{{ saveMessage() }}</span>
+        <!-- Save Button (Full-width on mobile, right-aligned on sm+) -->
+        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-1">
+          <span class="text-xs font-mono font-bold text-emerald-400 text-center sm:text-left min-h-[18px]">
+            {{ saveMessage() }}
+          </span>
           <button
             type="button"
             (click)="saveSettings()"
-            class="px-5 py-2.5 text-sm font-bold rounded-xl bg-sky-600 text-white hover:bg-sky-700 transition"
+            class="w-full sm:w-auto h-11 px-6 text-xs sm:text-sm font-black rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 text-white shadow-lg shadow-sky-950 transition cursor-pointer"
           >
-            Αποθήκευση Ρυθμίσεων
+            💾 Αποθήκευση Ρυθμίσεων
           </button>
         </div>
 
         <!-- Offline / Failed Fiscal Queue Viewer -->
-        <div class="border-t border-slate-200 pt-5 space-y-3">
-          <div class="flex items-center justify-between">
+        <div class="border-t border-slate-800 pt-5 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <div>
-              <h3 class="text-sm font-bold text-slate-900">
+              <h3 class="text-sm font-black text-slate-100">
                 Ουρά Εκκρεμών Παραστατικών ({{ queuedItems().length }})
               </h3>
-              <p class="text-xs text-slate-500">
+              <p class="text-[11px] sm:text-xs text-slate-400 mt-0.5">
                 Αποδείξεις που απέτυχαν να σημειωθούν (π.χ. έλλειψη χαρτιού ή διακοπή δικτύου)
               </p>
             </div>
@@ -146,28 +153,30 @@ import { FiscalMode, FiscalTransaction } from '../../core/models/fiscal.model';
               type="button"
               (click)="retryAll()"
               [disabled]="fiscalSync.isFlushing() || queuedItems().length === 0"
-              class="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-40"
+              class="w-full sm:w-auto h-10 px-4 text-xs font-extrabold rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-slate-950 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer shrink-0"
             >
-              {{ fiscalSync.isFlushing() ? 'Αποστολή...' : 'Επαναποστολή Όλων' }}
+              {{ fiscalSync.isFlushing() ? 'Αποστολή...' : '🔄 Επαναποστολή Όλων' }}
             </button>
           </div>
 
           @if (queuedItems().length === 0) {
-            <div class="p-4 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-              Κανένα εκκρεμές παραστατικό στην ουρά.
+            <div class="p-4 text-center text-xs font-mono text-slate-500 bg-slate-950/70 rounded-2xl border border-dashed border-slate-800">
+              ✔ Κανένα εκκρεμές παραστατικό στην ουρά.
             </div>
           } @else {
-            <div class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+            <div class="space-y-2">
               @for (item of queuedItems(); track item.localOrderId) {
-                <div class="p-3 bg-white flex items-center justify-between gap-3 text-xs">
-                  <div>
-                    <div class="font-bold text-slate-900">
-                      #{{ item.localOrderId }} &bull; {{ item.totalGross | number:'1.2-2' }} €
-                      <span class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono">
+                <div class="p-3 bg-slate-950/90 border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs">
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-100 flex items-center flex-wrap gap-1.5">
+                      <span>#{{ item.localOrderId }}</span>
+                      <span>&bull;</span>
+                      <span class="font-mono text-emerald-400">{{ item.totalGross | number:'1.2-2' }} €</span>
+                      <span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 text-[10px] font-mono">
                         {{ item.fiscalMode }}
                       </span>
                     </div>
-                    <div class="text-rose-600 mt-0.5">
+                    <div class="text-rose-400 mt-1 break-words">
                       {{ item.errorMessage || 'Αναμονή σήμανσης' }} (Προσπάθειες: {{ item.retryCount }})
                     </div>
                   </div>
@@ -175,9 +184,9 @@ import { FiscalMode, FiscalTransaction } from '../../core/models/fiscal.model';
                     <button
                       type="button"
                       (click)="deleteItem(item.id)"
-                      class="px-2.5 py-1 text-rose-700 hover:bg-rose-50 rounded font-medium"
+                      class="h-9 px-3 rounded-xl bg-rose-950/50 hover:bg-rose-900/70 text-rose-300 border border-rose-800/60 font-bold text-xs self-end sm:self-auto shrink-0 cursor-pointer"
                     >
-                      Διαγραφή
+                      🗑️ Διαγραφή
                     </button>
                   }
                 </div>
@@ -185,6 +194,7 @@ import { FiscalMode, FiscalTransaction } from '../../core/models/fiscal.model';
             </div>
           }
         </div>
+
       </div>
     </div>
   `,
@@ -202,7 +212,7 @@ export class FiscalSettingsComponent implements OnInit {
   saveMessage = signal('');
   queuedItems = signal<FiscalTransaction[]>([]);
 
- async ngOnInit(): Promise<void> {
+  async ngOnInit(): Promise<void> {
     const shop = this.tenantConfig.activeShop();
     const savedEndpoint = shop?.fhmEndpoint || '';
 
