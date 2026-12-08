@@ -1038,9 +1038,8 @@ public combinedPaymentTotal = computed(() => {
       console.error('[DB] Failed updating tx with fiscal data:', dbErr);
     }
 
-    // 5. Print receipt (skips duplicate printout if physical cash register/ΦΤΜ already printed it)
-    const fhmPrintsItself = Boolean(activeShop?.['fhmHasBuiltInPrinter']);
-    if (fiscalMode !== 'FHM' || !fhmPrintsItself) {
+    // 5. Print receipt ONLY in non-FHM modes (InfoPos EXS II / ΦΗΜ prints directly on its own thermal roll)
+    if (fiscalMode !== 'FHM') {
       try {
         await this.receiptPrinter.printReceipt({
           ...tx,
