@@ -367,4 +367,130 @@ export class MarketCatalogService {
       await this.loadInitialCatalog();
     }
   }
+
+  /**
+   * Single source of truth for mapping Greek/English category labels or product names
+   * to SUPERMARKET_DEPARTMENTS IDs and standard Greek VAT rates (24, 13, 6, 0).
+   */
+  public inferDepartmentAndVat(
+    categoryOrText: string,
+    explicitVat?: number | null
+  ): { categoryId: string; categoryName: string; vatRate: number } {
+    const clean = (categoryOrText || '').trim();
+    const lower = clean.toLowerCase();
+
+    // 1. Exact ID match
+    const byId = this.departments.find(d => String(d.id).toLowerCase() === lower);
+    if (byId) {
+      const defaultVat = ['cat-dairy', 'cat-fruit', 'cat-pantry'].includes(String(byId.id))
+        ? 13
+        : byId.id === 'cat-tobacco'
+        ? 0
+        : 24;
+      return {
+        categoryId: String(byId.id),
+        categoryName: byId.name,
+        vatRate: explicitVat !== undefined && explicitVat !== null && !isNaN(explicitVat) ? explicitVat : defaultVat
+      };
+    }
+
+    // 2. Unified Greek + English keyword rules
+    const rules: { match: RegExp; catId: string; vatRate: number }[] = [
+      {
+        match: /τσιγάρ|καπν|καπνος|πουρο|τσιγαριλ|καρελια|marlboro|karelia|winston|camel|heets|terea|glo|neo|vape|iqos|tobacco|cigar|cigarette|rolling paper|χαρτακια|φιλτρακια|αναπτηρ|ψιλικ/i,
+        catId: 'cat-tobacco',
+        vatRate: 0
+      },
+      {
+        match: /γαλακτοκομ|γάλα|τυρί|φέτα|γιαούρτι|βούτυρο|αλλαντικ|ζαμπον|αυγά|dairy|milk|cheese|feta|yogurt/i,
+        catId: 'cat-dairy',
+        vatRate: 13
+      },
+      {
+        match: /μαναβικ|οπωροπωλ|μήλα|μπανάν|ντομάτ|πατάτ|apple|banana|tomato|φρούτ|λαχανικ|fruit|veg/i,
+        catId: 'cat-fruit',
+        vatRate: 13
+      },
+      {
+        match: /αρτοποι|ψωμί|bread|μπισκότ|σνακ|σοκολάτ|κρουασάν|chips|snack|chocolate|biscuit|bakery/i,
+        catId: 'cat-bakery',
+        vatRate: 24
+      },
+      {
+        match: /αναψυκτικ|cola|νερό|χυμός|soda|water|juice|μπύρα|κρασί|beer|wine|ποτό|drink|beverage|καφε/i,
+        catId: 'cat-drinks',
+        vatRate: 24
+      },
+      {
+        match: /καθαριστικ|χαρτικ|skip|ariel|fairy|απορρυπαντικό|χαρτί|clean|detergent|soap/i,
+        catId: 'cat-cleaning',
+        vatRate: 24
+      },
+      {
+        match: /κατοικιδ|ζωοτροφ|σκυλ|γατ|pet|dog|cat/i,
+        catId: 'cat-pets',
+        vatRate: 24
+      },
+      {
+        match: /ζυμαρικ|παντοπωλ|τροφিম|οσπρ|κονσερβ|pantry|grocery/i,
+        catId: 'cat-pantry',
+        vatRate: 13
+      }
+    ];
+
+    for (const rule of rules) {
+      if (rule.match.test(lower)) {
+        const vat =
+          explicitVat !== undefined && explicitVat !== null && !isNaN(explicitVat)
+            ? explicitVat
+            : rule.vatRate;
+        return {
+          categoryId: rule.catId,
+          categoryName: this.getCategoryName(rule.catId),
+          vatRate: vat
+        };
+      }
+    }
+
+    const fallbackVat =
+      explicitVat !== undefined && explicitVat !== null && !isNaN(explicitVat) ? explicitVat : 13;
+    return {
+      categoryId: 'cat-pantry',
+      categoryName: this.getCategoryName('cat-pantry'),
+      vatRate: fallbackVat
+    };
+  }
+
+  /**
+   * Batch-syncs imported or bulk-updated products directly to Firestore
+   * /tenants/{shopSlug}/products in chunks of 450 docs (staying safely under Firestore's 500-op limit).
+   */
+  public async batchSyncProductsToCloud(products: Product[]): Promise<void> {
+    if (!products || products.length === 0) return;
+    const activeStoreCode = this.tenantConfig.activeShop().code || 'mar-market';
+    const { writeBatch } = await import('@angular/fire/firestore');
+
+    const CHUNK_SIZE = 450;
+    for (let i = 0; i < products.length; i += CHUNK_SIZE) {
+      const chunk = products.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(this.firestore);
+
+      for (const prod of chunk) {
+        const docId = String(prod.id || prod.barcode);
+        const ref = doc(this.firestore, 'tenants', activeStoreCode, 'products', docId);
+        const syncedProd: Product = {
+          ...prod,
+          id: docId,
+          storeId: activeStoreCode,
+          _syncStatus: 'synced'
+        };
+        batch.set(ref, syncedProd, { merge: true });
+      }
+
+      await batch.commit();
+      await marketDb.products.bulkPut(
+        chunk.map(p => ({ ...p, storeId: activeStoreCode, _syncStatus: 'synced' as const }))
+      );
+    }
+  }
 }

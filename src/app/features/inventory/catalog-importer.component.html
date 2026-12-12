@@ -4,40 +4,87 @@
   <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-800 shrink-0">
     <div class="flex items-center gap-3">
       <button 
-      (click)="navigateTo('/pos')"
-      title="Επιστροφή στο Ταμείο"
-      class="h-10 px-3.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-xs font-mono font-bold rounded-xl border border-slate-700 text-slate-200 transition flex items-center gap-2 cursor-pointer shadow-sm"
-    >
-      <span>← POS</span>
-    </button>
-      <div class="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-xl">
+        type="button"
+        (click)="navigateTo('/pos')"
+        title="Επιστροφή στο Ταμείο"
+        class="h-10 px-3.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-xs font-mono font-bold rounded-xl border border-slate-700 text-slate-200 transition flex items-center gap-2 cursor-pointer shadow-sm"
+      >
+        <span>← POS</span>
+      </button>
+      <div
+        (dblclick)="unlockSuperAdminMigration()"
+        title="Μαζική Εισαγωγή Καταλόγου"
+        class="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-xl select-none"
+      >
         📥
       </div>
       <div>
-        <h2 class="text-lg font-black tracking-wide text-slate-100 uppercase">Μαζική Εισαγωγή Καταλόγου &amp; Αποθέματος</h2>
-        <p class="text-xs font-mono text-slate-400">Εισαγωγή αρχείων CSV / Excel (Τιμές, ΦΠΑ, Stock, Λήξεις, Ράφια)</p>
+        <h2 class="text-lg font-black tracking-wide text-slate-100 uppercase">Μαζική Εισαγωγή Καταλόγου</h2>
+        <p class="text-xs font-mono text-slate-400">
+          {{ isFirebaseMigrationUnlocked() ? 'Εισαγωγή CSV / Excel ή Super-Admin μετάπτωση από Firebase' : 'Εισαγωγή προϊόντων από αρχείο CSV ή επικόλληση Excel' }}
+        </p>
       </div>
     </div>
 
-    <!-- Actions -->
-    <div class="flex items-center gap-3">
-      <button 
-        type="button"
-        (click)="downloadTemplate()"
-        class="h-10 px-4 bg-slate-800 hover:bg-slate-750 text-emerald-400 text-xs font-mono font-bold rounded-xl border border-slate-700 hover:border-emerald-500/50 transition flex items-center gap-2 cursor-pointer shadow-sm"
-      >
-        <span>📄 Κατέβασμα Προτύπου CSV</span>
-      </button>
+    <!-- Mode Tabs (only shown when Super-Admin migration is unlocked) + Contextual Primary Action -->
+    <div class="flex flex-wrap items-center gap-2.5">
+      @if (isFirebaseMigrationUnlocked()) {
+        <div class="inline-flex p-1 bg-slate-900 border border-slate-800 rounded-xl font-mono text-xs">
+          <button
+            type="button"
+            (click)="switchTab('CSV')"
+            class="px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer"
+            [class.bg-emerald-600]="activeTab() === 'CSV'"
+            [class.text-slate-950]="activeTab() === 'CSV'"
+            [class.text-slate-400]="activeTab() !== 'CSV'"
+          >
+            📊 CSV / Excel
+          </button>
+          <button
+            type="button"
+            (click)="switchTab('FIREBASE')"
+            class="px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer"
+            [class.bg-amber-500]="activeTab() === 'FIREBASE'"
+            [class.text-slate-950]="activeTab() === 'FIREBASE'"
+            [class.text-slate-400]="activeTab() !== 'FIREBASE'"
+          >
+            🔥 Μετάπτωση από Firebase
+          </button>
+        </div>
+      }
 
-      @if (validCount() > 0) {
+      @if (activeTab() === 'CSV') {
         <button 
           type="button"
-          (click)="executeImport()"
-          [disabled]="isProcessing()"
-          class="h-10 px-6 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-950/50 transition flex items-center gap-2 cursor-pointer"
+          (click)="downloadSampleCsv()"
+          class="h-10 px-4 bg-slate-800 hover:bg-slate-750 text-emerald-400 text-xs font-mono font-bold rounded-xl border border-slate-700 hover:border-emerald-500/50 transition flex items-center gap-2 cursor-pointer shadow-sm"
         >
-          <span>✔ ΟΛΟΚΛΗΡΩΣΗ ΕΙΣΑΓΩΓΗΣ ({{ validCount() }})</span>
+          <span>📄 Κατέβασμα Προτύπου CSV</span>
         </button>
+
+        @if (validCount() > 0) {
+          <button 
+            type="button"
+            (click)="executeImport()"
+            [disabled]="isProcessing()"
+            class="h-10 px-6 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-950/50 transition flex items-center gap-2 cursor-pointer"
+          >
+            <span>✔ ΟΛΟΚΛΗΡΩΣΗ ΕΙΣΑΓΩΓΗΣ ({{ validCount() }})</span>
+          </button>
+        }
+      } @else if (isFirebaseMigrationUnlocked()) {
+        @if (migrationSummary(); as summary) {
+          @if (summary.readyCount > 0) {
+            <button 
+              type="button"
+              (click)="executeFirebaseMigration()"
+              [disabled]="isMigrating()"
+              class="h-10 px-6 bg-amber-500 hover:bg-amber-400 active:scale-95 disabled:opacity-40 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-amber-950/50 transition flex items-center gap-2 cursor-pointer"
+            >
+              <span>🚀 ΕΚΤΕΛΕΣΗ ΜΕΤΑΠΤΩΣΗΣ ({{ summary.readyCount }})</span>
+            </button>
+          }
+        }
       }
     </div>
   </div>
@@ -46,144 +93,375 @@
   @if (statusMessage()) {
     <div class="p-3 bg-slate-900 border border-slate-800 rounded-2xl text-xs font-mono text-slate-200 flex justify-between items-center shrink-0">
       <span>{{ statusMessage() }}</span>
-      <button (click)="statusMessage.set('')" class="text-slate-500 hover:text-slate-300 font-bold">✕</button>
+      <button (click)="statusMessage.set('')" class="text-slate-500 hover:text-slate-300 font-bold cursor-pointer">✕</button>
     </div>
   }
 
-  <!-- Split Workspace: Dropzone / Paste Area (Top) + Validation Grid (Bottom) -->
-  <div class="flex-1 grid grid-cols-12 gap-5 overflow-hidden min-h-0">
-    
-    <!-- Left / Config Column: File Upload & Strategy (4 Cols) -->
-    <div class="col-span-12 lg:col-span-4 flex flex-col gap-4 overflow-y-auto pr-1">
+  <!-- ========================================================= -->
+  <!-- TAB 1: CSV / EXCEL WORKSPACE (DEFAULT FOR ALL TENANTS)    -->
+  <!-- ========================================================= -->
+  @if (activeTab() === 'CSV') {
+    <div class="flex-1 grid grid-cols-12 gap-5 overflow-hidden min-h-0">
       
-      <!-- Drag & Drop Upload Zone -->
-      <div 
-        (dragover)="$event.preventDefault(); isDragOver.set(true)"
-        (dragleave)="isDragOver.set(false)"
-        (drop)="onFileDropped($event)"
-        class="p-6 rounded-3xl border-2 border-dashed transition flex flex-col items-center justify-center text-center gap-2 cursor-pointer"
-        [class.border-emerald-500]="isDragOver()"
-        [class.bg-emerald-950/20]="isDragOver()"
-        [class.border-slate-800]="!isDragOver()"
-        [class.bg-slate-900/60]="!isDragOver()"
-      >
-        <span class="text-4xl">📊</span>
-        <span class="text-xs font-black text-slate-200 uppercase tracking-wider">Σύρετε αρχείο CSV / Excel εδώ</span>
-        <span class="text-[11px] font-mono text-slate-500">ή επιλέξτε από τον υπολογιστή</span>
+      <!-- Left Column: File Upload & Strategy (4 Cols) -->
+      <div class="col-span-12 lg:col-span-4 flex flex-col gap-4 overflow-y-auto pr-1">
         
-        <label class="mt-2 h-9 px-4 bg-slate-800 hover:bg-slate-750 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 cursor-pointer flex items-center justify-center">
-          <span>Επιλογή Αρχείου</span>
-          <input type="file" accept=".csv, .txt, .tsv" (change)="onFileSelected($event)" class="hidden" />
-        </label>
-      </div>
-
-      <!-- Strategy Radio Selector -->
-      <div class="p-4 bg-slate-900/60 border border-slate-800 rounded-3xl space-y-3 font-mono text-xs">
-        <span class="font-bold text-slate-300 uppercase tracking-wider block text-[11px]">Στρατηγική Εισαγωγής</span>
-        
-        <label class="flex items-start gap-2.5 cursor-pointer p-2 rounded-xl hover:bg-slate-850 transition" [class.bg-slate-850]="importMode() === 'UPSERT'">
-          <input type="radio" name="importMode" value="UPSERT" [ngModel]="importMode()" (ngModelChange)="importMode.set($event)" class="mt-0.5 accent-emerald-500" />
-          <div>
-            <span class="font-bold text-slate-100 block">Ενημέρωση &amp; Προσθήκη (Upsert)</span>
-            <span class="text-[10px] text-slate-500">Ενημερώνει τις τιμές/απόθεμα στα υπάρχοντα barcodes και προσθέτει τα νέα.</span>
-          </div>
-        </label>
-
-        <label class="flex items-start gap-2.5 cursor-pointer p-2 rounded-xl hover:bg-slate-850 transition" [class.bg-slate-850]="importMode() === 'REPLACE'">
-          <input type="radio" name="importMode" value="REPLACE" [ngModel]="importMode()" (ngModelChange)="importMode.set($event)" class="mt-0.5 accent-rose-500" />
-          <div>
-            <span class="font-bold text-rose-400 block">Πλήρης Αντικατάσταση (Replace)</span>
-            <span class="text-[10px] text-slate-500">Διαγράφει όλο τον υπάρχοντα κατάλογο και εισάγει μόνο τα προϊόντα του αρχείου.</span>
-          </div>
-        </label>
-      </div>
-
-      <!-- Direct Text Area (Paste from Excel) -->
-      <div class="p-4 bg-slate-900/60 border border-slate-800 rounded-3xl space-y-2 flex-1 flex flex-col min-h-48">
-        <div class="flex justify-between items-center">
-          <span class="text-[11px] font-bold text-slate-300 uppercase">Επικόλληση από Excel</span>
-          <button (click)="parseContent()" class="text-[10px] font-mono text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer">Ανάλυση</button>
+        <!-- Drag & Drop Upload Zone -->
+        <div 
+          (dragover)="$event.preventDefault(); isDragOver.set(true)"
+          (dragleave)="isDragOver.set(false)"
+          (drop)="onFileDropped($event)"
+          class="p-6 rounded-3xl border-2 border-dashed transition flex flex-col items-center justify-center text-center gap-2 cursor-pointer"
+          [class.border-emerald-500]="isDragOver()"
+          [class.bg-emerald-950/20]="isDragOver()"
+          [class.border-slate-800]="!isDragOver()"
+          [class.bg-slate-900/60]="!isDragOver()"
+        >
+          <span class="text-4xl">📊</span>
+          <span class="text-xs font-black text-slate-200 uppercase tracking-wider">Σύρετε αρχείο CSV / Excel εδώ</span>
+          <span class="text-[11px] font-mono text-slate-500">ή επιλέξτε από τον υπολογιστή</span>
+          
+          <label class="mt-2 h-9 px-4 bg-slate-800 hover:bg-slate-750 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 cursor-pointer flex items-center justify-center">
+            <span>Επιλογή Αρχείου</span>
+            <input type="file" accept=".csv, .txt, .tsv" (change)="onFileSelected($event)" class="hidden" />
+          </label>
         </div>
-        <textarea 
-          [ngModel]="rawText()"
-          (ngModelChange)="rawText.set($event)"
-          (blur)="parseContent()"
-          placeholder="Επικολλήστε γραμμές CSV ή κελιά κατευθείαν από το Excel..."
-          class="w-full flex-1 bg-slate-950 border border-slate-800 rounded-2xl p-3 font-mono text-[11px] text-slate-200 focus:outline-none focus:border-emerald-500 resize-none"
-        ></textarea>
+
+        <!-- Strategy Radio Selector -->
+        <div class="p-4 bg-slate-900/60 border border-slate-800 rounded-3xl space-y-3 font-mono text-xs">
+          <span class="font-bold text-slate-300 uppercase tracking-wider block text-[11px]">Στρατηγική Εισαγωγής</span>
+          
+          <label class="flex items-start gap-2.5 cursor-pointer p-2 rounded-xl hover:bg-slate-850 transition" [class.bg-slate-850]="importMode() === 'UPSERT'">
+            <input type="radio" name="importMode" value="UPSERT" [ngModel]="importMode()" (ngModelChange)="importMode.set($event)" class="mt-0.5 accent-emerald-500" />
+            <div>
+              <span class="font-bold text-slate-100 block">Ενημέρωση &amp; Προσθήκη (Upsert)</span>
+              <span class="text-[10px] text-slate-500">Ενημερώνει τις τιμές/απόθεμα στα υπάρχοντα barcodes και προσθέτει τα νέα.</span>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2.5 cursor-pointer p-2 rounded-xl hover:bg-slate-850 transition" [class.bg-slate-850]="importMode() === 'REPLACE'">
+            <input type="radio" name="importMode" value="REPLACE" [ngModel]="importMode()" (ngModelChange)="importMode.set($event)" class="mt-0.5 accent-rose-500" />
+            <div>
+              <span class="font-bold text-rose-400 block">Πλήρης Αντικατάσταση (Replace)</span>
+              <span class="text-[10px] text-slate-500">Διαγράφει όλο τον υπάρχοντα κατάλογο και εισάγει μόνο τα προϊόντα του αρχείου.</span>
+            </div>
+          </label>
+        </div>
+
+        <!-- Direct Text Area (Paste from Excel) -->
+        <div class="p-4 bg-slate-900/60 border border-slate-800 rounded-3xl space-y-2 flex-1 flex flex-col min-h-48">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-bold text-slate-300 uppercase">Επικόλληση από Excel</span>
+            <button type="button" (click)="parseContent()" class="text-[10px] font-mono text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer">Ανάλυση</button>
+          </div>
+          <textarea 
+            [ngModel]="rawText()"
+            (ngModelChange)="rawText.set($event)"
+            (blur)="parseContent()"
+            placeholder="Επικολλήστε γραμμές CSV ή κελιά κατευθείαν από το Excel..."
+            class="w-full flex-1 bg-slate-950 border border-slate-800 rounded-2xl p-3 font-mono text-[11px] text-slate-200 focus:outline-none focus:border-emerald-500 resize-none"
+          ></textarea>
+        </div>
+
       </div>
 
-    </div>
-
-    <!-- Right Column: Validation Preview Table (8 Cols) -->
-    <div class="col-span-12 lg:col-span-8 flex flex-col bg-slate-900/60 border border-slate-800 rounded-3xl overflow-hidden shadow-xl min-h-0">
-      
-      <!-- Table Header & Counts -->
-      <div class="p-4 bg-slate-900 border-b border-slate-800 flex justify-between items-center shrink-0 font-mono text-xs">
-        <div class="flex items-center gap-3">
-          <span class="font-bold text-slate-200 uppercase">Προεπισκόπηση Δεδομένων</span>
-          <span class="px-2.5 py-0.5 bg-emerald-950 text-emerald-400 border border-emerald-800 rounded-md font-bold">
-            ✔ {{ validCount() }} Έγκυρα
-          </span>
-          @if (invalidCount() > 0) {
-            <span class="px-2.5 py-0.5 bg-rose-950 text-rose-400 border border-rose-800 rounded-md font-bold">
-              ✖ {{ invalidCount() }} Σφάλματα
+      <!-- Right Column: CSV Validation Preview Table (8 Cols) -->
+      <div class="col-span-12 lg:col-span-8 flex flex-col bg-slate-900/60 border border-slate-800 rounded-3xl overflow-hidden shadow-xl min-h-0">
+        <div class="p-4 bg-slate-900 border-b border-slate-800 flex justify-between items-center shrink-0 font-mono text-xs">
+          <div class="flex items-center gap-3">
+            <span class="font-bold text-slate-200 uppercase">Προεπισκόπηση Δεδομένων</span>
+            <span class="px-2.5 py-0.5 bg-emerald-950 text-emerald-400 border border-emerald-800 rounded-md font-bold">
+              ✔ {{ validCount() }} Έγκυρα
             </span>
-          }
+            @if (invalidCount() > 0) {
+              <span class="px-2.5 py-0.5 bg-rose-950 text-rose-400 border border-rose-800 rounded-md font-bold">
+                ✖ {{ invalidCount() }} Σφάλματα
+              </span>
+            }
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto min-h-0">
+          <table class="w-full text-left border-collapse font-mono text-xs">
+            <thead class="sticky top-0 bg-slate-900 border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+              <tr>
+                <th class="p-3">Κατάσταση</th>
+                <th class="p-3">Barcode</th>
+                <th class="p-3">Όνομα Προϊόντος</th>
+                <th class="p-3">Κατηγορία</th>
+                <th class="p-3 text-right">Λιανική (€)</th>
+                <th class="p-3 text-right">Χονδρική (€)</th>
+                <th class="p-3 text-center">ΦΠΑ</th>
+                <th class="p-3 text-center">Απόθεμα</th>
+                <th class="p-3">Λήξη</th>
+                <th class="p-3">Ράφι</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/60 text-slate-200">
+              @if (parsedRows().length === 0) {
+                <tr>
+                  <td colspan="10" class="p-16 text-center text-slate-500 text-xs">
+                    Δεν έχουν φορτωθεί δεδομένα. Σύρετε ένα αρχείο ή επικολλήστε κείμενο αριστερά.
+                  </td>
+                </tr>
+              }
+              @for (row of parsedRows(); track row.barcode + row.name) {
+                <tr class="hover:bg-slate-850/50 transition" [class.bg-rose-950/20]="!row.isValid">
+                  <td class="p-3">
+                    @if (row.isValid) {
+                      <span class="text-emerald-400 font-bold">✔ OK</span>
+                    } @else {
+                      <span class="text-rose-400 font-bold" [title]="row.validationError || ''">✖ {{ row.validationError }}</span>
+                    }
+                  </td>
+                  <td class="p-3 font-bold text-slate-300">{{ row.barcode || '—' }}</td>
+                  <td class="p-3 font-bold text-slate-100 max-w-[180px] truncate" [title]="row.name">{{ row.name }}</td>
+                  <td class="p-3 text-slate-400">{{ row.categoryName }}</td>
+                  <td class="p-3 text-right font-black text-emerald-400">€{{ row.price.toFixed(2) }}</td>
+                  <td class="p-3 text-right text-slate-400">{{ row.costPrice ? '€' + row.costPrice.toFixed(2) : '—' }}</td>
+                  <td class="p-3 text-center text-amber-400">{{ row.vatRate }}%</td>
+                  <td class="p-3 text-center font-bold">{{ row.stockQuantity }}</td>
+                  <td class="p-3 text-slate-400">{{ row.expire || '—' }}</td>
+                  <td class="p-3 text-slate-400">{{ row.shelfLocation || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
       </div>
 
-      <!-- Scrollable Preview Rows -->
-      <div class="flex-1 overflow-y-auto min-h-0">
-        <table class="w-full text-left border-collapse font-mono text-xs">
-          <thead class="sticky top-0 bg-slate-900 border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-            <tr>
-              <th class="p-3">Κατάσταση</th>
-              <th class="p-3">Barcode</th>
-              <th class="p-3">Όνομα Προϊόντος</th>
-              <th class="p-3">Κατηγορία</th>
-              <th class="p-3 text-right">Λιανική (€)</th>
-              <th class="p-3 text-right">Χονδρική (€)</th>
-              <th class="p-3 text-center">ΦΠΑ</th>
-              <th class="p-3 text-center">Απόθεμα</th>
-              <th class="p-3">Λήξη</th>
-              <th class="p-3">Ράφι</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800/60 text-slate-200">
-            @if (parsedRows().length === 0) {
+    </div>
+  }
+
+  <!-- ========================================================= -->
+  <!-- TAB 2: FIREBASE LEGACY MIGRATION (SUPER-ADMIN ONLY)       -->
+  <!-- ========================================================= -->
+  @if (activeTab() === 'FIREBASE' && isFirebaseMigrationUnlocked()) {
+    <div class="flex-1 grid grid-cols-12 gap-5 overflow-hidden min-h-0">
+
+      <!-- Left Column: Migration Parameters & Dry-Run Trigger (4 Cols) -->
+      <div class="col-span-12 lg:col-span-4 flex flex-col gap-4 overflow-y-auto pr-1 font-mono text-xs">
+
+        <div class="p-5 bg-slate-900/60 border border-amber-500/30 rounded-3xl space-y-4">
+          <div class="flex items-center justify-between gap-2.5 pb-2 border-b border-slate-800">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl">🔥</span>
+              <div>
+                <h3 class="font-black text-slate-100 uppercase tracking-wider">Super-Admin Migration</h3>
+                <p class="text-[10px] text-slate-400">Η αρχική συλλογή παραμένει ανέπαφη (Read-Only)</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              (click)="unlockSuperAdminMigration()"
+              title="Κλείδωμα καρτέλας"
+              class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-400 cursor-pointer"
+            >
+              🔒 Κλείδωμα
+            </button>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Συλλογή Πηγής Firebase (Source Path)
+            </label>
+            <input
+              type="text"
+              [ngModel]="sourceCollectionPath()"
+              (ngModelChange)="sourceCollectionPath.set($event)"
+              placeholder="Εισάγετε διαδρομή συλλογής..."
+              class="w-full h-11 px-3.5 bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl text-slate-100 font-bold focus:outline-none"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                Filter Field (Προαιρ.)
+              </label>
+              <input
+                type="text"
+                [ngModel]="sourceTenantField()"
+                (ngModelChange)="sourceTenantField.set($event)"
+                placeholder="π.χ. storeId"
+                class="w-full h-10 px-3 bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl text-slate-200 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                Filter Value (Προαιρ.)
+              </label>
+              <input
+                type="text"
+                [ngModel]="sourceTenantValue()"
+                (ngModelChange)="sourceTenantValue.set($event)"
+                placeholder="π.χ. SHOP-01"
+                class="w-full h-10 px-3 bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl text-slate-200 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Target Store Slug (/tenants/...)
+            </label>
+            <input
+              type="text"
+              [ngModel]="targetShopSlug()"
+              (ngModelChange)="targetShopSlug.set($event)"
+              placeholder="π.χ. My shop"
+              class="w-full h-11 px-3.5 bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl text-amber-300 font-black focus:outline-none"
+            />
+            <span class="text-[10px] text-slate-500 mt-1 block">
+              Εγγραφή στο: /tenants/{{ targetShopSlug() || '...' }}/products
+            </span>
+          </div>
+
+          <label class="flex items-start gap-2.5 p-3 bg-slate-950 border border-slate-800 rounded-2xl cursor-pointer">
+            <input
+              type="checkbox"
+              [ngModel]="recoverInactiveItems()"
+              (ngModelChange)="recoverInactiveItems.set($event)"
+              class="mt-0.5 accent-amber-500"
+            />
+            <div>
+              <span class="font-bold text-slate-200 block">Ανάκτηση ενεργών ειδών (status: "Active")</span>
+              <span class="text-[10px] text-slate-500">Ενεργοποιεί είδη που είχαν isActive: false αλλά status: "Active".</span>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2.5 p-3 bg-slate-950 border border-slate-800 rounded-2xl cursor-pointer">
+            <input
+              type="checkbox"
+              [ngModel]="syncToLocalAfterMigrate()"
+              (ngModelChange)="syncToLocalAfterMigrate.set($event)"
+              class="mt-0.5 accent-emerald-500"
+            />
+            <div>
+              <span class="font-bold text-slate-200 block">Άμεση ενημέρωση τοπικού ταμείου</span>
+              <span class="text-[10px] text-slate-500">Ενημερώνει και το IndexedDB αν το target ταιριάζει με το ενεργό κατάστημα.</span>
+            </div>
+          </label>
+
+          <button
+            type="button"
+            (click)="runFirebaseDryRun()"
+            [disabled]="isMigrating()"
+            class="w-full h-11 bg-slate-800 hover:bg-slate-700 active:scale-95 disabled:opacity-40 border border-amber-500/40 text-amber-300 font-black rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>{{ isMigrating() ? '⏳ Ανάλυση...' : '🔍 Προεπισκόπηση (Dry-Run)' }}</span>
+          </button>
+        </div>
+
+        <!-- Audit Counters Card -->
+        @if (migrationSummary(); as summary) {
+          <div class="p-4 bg-slate-900/60 border border-slate-800 rounded-3xl space-y-2.5">
+            <span class="text-[11px] font-bold text-slate-300 uppercase block">Σύνοψη Κανονικοποίησης</span>
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <span class="text-slate-500 block">Πηγή Firestore</span>
+                <span class="text-base font-black text-slate-100">{{ summary.totalSourceDocs }}</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-950 border border-emerald-800/50">
+                <span class="text-slate-500 block">Έτοιμα (Unique)</span>
+                <span class="text-base font-black text-emerald-400">{{ summary.readyCount }}</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <span class="text-slate-500 block">Διόρθωση ΦΠΑ</span>
+                <span class="text-sm font-black text-amber-400">{{ summary.vatAutoFixedCount }}</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <span class="text-slate-500 block">Αντιστοίχιση Τμήμ.</span>
+                <span class="text-sm font-black text-sky-400">{{ summary.categoryAutoMappedCount }}</span>
+              </div>
+            </div>
+          </div>
+        }
+
+      </div>
+
+      <!-- Right Column: Dry-Run Normalization Preview Table (8 Cols) -->
+      <div class="col-span-12 lg:col-span-8 flex flex-col bg-slate-900/60 border border-slate-800 rounded-3xl overflow-hidden shadow-xl min-h-0">
+        <div class="p-4 bg-slate-900 border-b border-slate-800 flex justify-between items-center shrink-0 font-mono text-xs">
+          <div class="flex items-center gap-3">
+            <span class="font-bold text-slate-200 uppercase">Dry-Run Προεπισκόπηση Μετάπτωσης</span>
+            @if (migrationSummary(); as summary) {
+              <span class="px-2.5 py-0.5 bg-emerald-950 text-emerald-400 border border-emerald-800 rounded-md font-bold">
+                ✔ {{ summary.readyCount }} Έτοιμα
+              </span>
+              @if (summary.skippedCount > 0) {
+                <span class="px-2.5 py-0.5 bg-rose-950 text-rose-400 border border-rose-800 rounded-md font-bold">
+                  ✖ {{ summary.skippedCount }} Παραλείφθηκαν
+                </span>
+              }
+            }
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto min-h-0">
+          <table class="w-full text-left border-collapse font-mono text-xs">
+            <thead class="sticky top-0 bg-slate-900 border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
               <tr>
-                <td colspan="10" class="p-16 text-center text-slate-500 text-xs">
-                  Δεν έχουν φορτωθεί δεδομένα. Σύρετε ένα αρχείο ή επικολλήστε κείμενο αριστερά.
-                </td>
+                <th class="p-3">Barcode</th>
+                <th class="p-3">Όνομα Προϊόντος</th>
+                <th class="p-3">Νέο Τμήμα</th>
+                <th class="p-3 text-center">ΦΠΑ</th>
+                <th class="p-3 text-right">Λιανική (€)</th>
+                <th class="p-3 text-center">Stock</th>
+                <th class="p-3">Λήξη</th>
+                <th class="p-3">Αυτόματες Διορθώσεις</th>
               </tr>
-            }
-            @for (row of parsedRows(); track row.barcode + row.name) {
-              <tr class="hover:bg-slate-850/50 transition" [class.bg-rose-950/20]="!row.isValid">
-                <td class="p-3">
-                  @if (row.isValid) {
-                    <span class="text-emerald-400 font-bold">✔ OK</span>
-                  } @else {
-                    <span class="text-rose-400 font-bold" [title]="row.validationError || ''">✖ {{ row.validationError }}</span>
-                  }
-                </td>
-                <td class="p-3 font-bold text-slate-300">{{ row.barcode || '—' }}</td>
-                <td class="p-3 font-bold text-slate-100 max-w-[180px] truncate" [title]="row.name">{{ row.name }}</td>
-                <td class="p-3 text-slate-400">{{ row.categoryName }}</td>
-                <td class="p-3 text-right font-black text-emerald-400">€{{ row.price.toFixed(2) }}</td>
-                <td class="p-3 text-right text-slate-400">{{ row.costPrice ? '€' + row.costPrice.toFixed(2) : '—' }}</td>
-                <td class="p-3 text-center text-amber-400">{{ row.vatRate }}%</td>
-                <td class="p-3 text-center font-bold">{{ row.stockQuantity }}</td>
-                <td class="p-3 text-slate-400">{{ row.expire || '—' }}</td>
-                <td class="p-3 text-slate-400">{{ row.shelfLocation || '—' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody class="divide-y divide-slate-800/60 text-slate-200">
+              @if (!migrationSummary()) {
+                <tr>
+                  <td colspan="8" class="p-16 text-center text-slate-500 text-xs">
+                    Συμπληρώστε τη διαδρομή πηγής αριστερά και πατήστε «🔍 Προεπισκόπηση (Dry-Run)».
+                  </td>
+                </tr>
+              } @else if (migrationSummary()!.items.length === 0) {
+                <tr>
+                  <td colspan="8" class="p-16 text-center text-slate-500 text-xs">
+                    Δεν βρέθηκαν έγκυρα προϊόντα στη συλλογή "{{ sourceCollectionPath() }}".
+                  </td>
+                </tr>
+              } @else {
+                @for (item of migrationSummary()!.items; track item.barcode) {
+                  <tr class="hover:bg-slate-850/50 transition">
+                    <td class="p-3 font-bold text-slate-300">{{ item.barcode }}</td>
+                    <td class="p-3 font-bold text-slate-100 max-w-[190px] truncate" [title]="item.name">
+                      {{ item.name }}
+                      @if (item.isWeighted) {
+                        <span class="ml-1 px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 text-[9px]">KG</span>
+                      }
+                    </td>
+                    <td class="p-3 text-sky-300 text-[11px]">{{ item.mappedCategoryName }}</td>
+                    <td class="p-3 text-center font-bold text-amber-400">{{ item.normalizedVatRate }}%</td>
+                    <td class="p-3 text-right font-black text-emerald-400">€{{ item.price.toFixed(2) }}</td>
+                    <td class="p-3 text-center font-bold">{{ item.stockQuantity }}</td>
+                    <td class="p-3 text-slate-400">{{ item.expire || '—' }}</td>
+                    <td class="p-3">
+                      @if (item.warnings.length > 0) {
+                        <div class="flex flex-wrap gap-1">
+                          @for (w of item.warnings; track w) {
+                            <span class="px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700/50 text-amber-300 text-[10px]">
+                              {{ w }}
+                            </span>
+                          }
+                        </div>
+                      } @else {
+                        <span class="text-emerald-400 text-[11px]">✔ Καθαρό</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
       </div>
 
     </div>
-
-  </div>
+  }
 
 </div>

@@ -11,6 +11,7 @@ import {
   aggregateShiftTransactions,
   LiveShiftAuditResult
 } from '../utils/shift-calculator.util';
+import { Firestore, doc, setDoc } from '@angular/fire/firestore';
 import { renderAndPrintXReport } from '../utils/shift-report-formatter.util';
 
 export interface ShiftReportSnapshot {
@@ -34,6 +35,7 @@ export type PosTerminalState = 'LOCKED' | 'SHIFT_REQUIRED' | 'ACTIVE';
 @Injectable({ providedIn: 'root' })
 export class CashierShiftService {
   public tenantConfig = inject(TenantConfigService);
+  private firestore = inject(Firestore);
 
   public isLocked = signal<boolean>(this.checkInitialLock());
   public currentCashier = signal<Cashier | null>(this.getInitialCashier());
@@ -73,6 +75,98 @@ export class CashierShiftService {
       return parsed;
     } catch {
       return null;
+    }
+  }
+
+  // True only when a brand-new Dashboard tenant is active, loaded, has 0 cashiers, and no adminPinHash yet
+  public needsInitialAdminSetup = computed<boolean>(() => {
+    const shop = this.tenantConfig.activeShop();
+    if (this.tenantConfig.isTenantLoading()) return false;
+    if (!shop || shop.isActive === false) return false;
+    if (shop.adminPinHash && shop.adminPinHash.trim().length > 0) return false;
+    return this.allCashiers().length === 0;
+  });
+
+  /**
+   * 1-Time Claim & Setup for a brand-new tenant store created by the Dashboard app.
+   * Hashes the chosen 4-digit PIN locally, persists adminPinSalt & adminPinHash to
+   * /tenants/{shopCode}, creates the initial ADMIN cashier in Dexie, and unlocks the POS.
+   */
+  public async setupInitialAdminPin(
+    pin: string,
+    confirmPin: string,
+    adminName?: string
+  ): Promise<{ success: boolean; message: string }> {
+    const cleanPin = pin.trim();
+    const cleanConfirm = confirmPin.trim();
+    const activeShop = this.tenantConfig.activeShop();
+    const activeShopCode = activeShop?.code || 'mar-market';
+
+    if (!activeShop || activeShop.isActive === false) {
+      return { success: false, message: 'Το κατάστημα δεν είναι ενεργό.' };
+    }
+    if (!/^\d{4}$/.test(cleanPin)) {
+      return { success: false, message: 'Το Admin PIN πρέπει να αποτελείται από 4 ψηφία.' };
+    }
+    if (cleanPin !== cleanConfirm) {
+      return { success: false, message: 'Τα δύο PIN δεν ταιριάζουν. Ελέγξτε ξανά.' };
+    }
+    if (activeShop.adminPinHash && activeShop.adminPinHash.trim().length > 0) {
+      return { success: false, message: 'Το κατάστημα έχει ήδη ορισμένο Admin PIN.' };
+    }
+
+    const salt = activeShop.adminPinSalt || activeShopCode;
+    const hash = await sha256Pin(cleanPin, salt);
+    const resolvedName =
+      (adminName || '').trim() ||
+      (activeShop as any).clientName ||
+      `Υπεύθυνος (${activeShop.name})`;
+
+    try {
+      // 1. Persist hashed Admin PIN to Firestore (/tenants/{shopCode}) so all registers share it
+      const tenantRef = doc(this.firestore, 'tenants', activeShopCode);
+      await setDoc(
+        tenantRef,
+        {
+          adminPinSalt: salt,
+          adminPinHash: hash,
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
+
+      // 2. Update in-memory & localStorage tenant config immediately
+      await this.tenantConfig.registerShop(
+        {
+          ...activeShop,
+          adminPinSalt: salt,
+          adminPinHash: hash
+        },
+        true
+      );
+
+      // 3. Create the initial ADMIN cashier in local IndexedDB
+      const adminCashier: Cashier = {
+        id: `CASH-${activeShopCode.toUpperCase()}-ADMIN`,
+        name: resolvedName,
+        pin: cleanPin,
+        role: 'ADMIN',
+        storeId: activeShopCode,
+        isActive: true
+      };
+
+      await marketDb.cashiers.put(adminCashier);
+      await this.loadAllCashiers();
+
+      // 4. Unlock register and open initial shift
+      await this.setAuthenticatedCashier(adminCashier);
+      return { success: true, message: `Ο κωδικός ορίστηκε! Καλωσήρθατε, ${resolvedName}` };
+    } catch (err: any) {
+      console.error('[CashierShiftService] Initial Admin PIN setup failed:', err);
+      return {
+        success: false,
+        message: `Αποτυχία αποθήκευσης PIN στο Cloud: ${err?.message || 'Ελέγξτε τη σύνδεση'}`
+      };
     }
   }
 

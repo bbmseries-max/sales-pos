@@ -1,12 +1,11 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Firestore, writeBatch, doc, 
-  collection, query, where, getDocs, orderBy, limit
+  collection, query, where, getDocs, orderBy, limit, deleteField
  } from '@angular/fire/firestore';
 import { marketDb } from '../db/market-db';
 import { Product, normalizeDateToInput } from '../models';
 import { TenantConfigService } from './tenant-config.service';
 import { MyDataService } from './mydata.service';
-//import type { TransactionRecord } from '../models';
 @Injectable({
   providedIn: 'root'
 })
@@ -46,87 +45,85 @@ private get syncTimestampKey(): string {
 /**
  * PULL CATALOG: Fetches updated products from Firestore and updates local Dexie DB
  */
-public async pullProductsFromHub(forceFullSync = false): Promise<number> {
-  if (!navigator.onLine) {
-    console.info('[SyncService] Device is offline. Skipping catalog pull.');
-    return 0;
-  }
-
-  const currentStoreId = this.tenantConfig.activeShop()?.code || 'mar-market';
-  const productsColRef = collection(this.firestore, `tenants/${currentStoreId}/products`);
-  
-  // 1. Get the last sync timestamp
-  let lastSyncTime = localStorage.getItem(this.syncTimestampKey);
-  if (forceFullSync || !lastSyncTime) {
-    lastSyncTime = '1970-01-01T00:00:00.000Z'; // Pull everything if first run
-  }
-
-  console.log(`[SyncService] Checking for catalog changes since: ${lastSyncTime}`);
-
-  try {
-    // 2. Query Firestore for only updated records
-    const q = query(
-      productsColRef,
-      where('updatedAt', '>', lastSyncTime),
-      orderBy('updatedAt', 'asc'),
-      limit(500)
-    );
-
-    const snapshot = await getDocs(q);
-    if (snapshot.empty) {
-      console.log('[SyncService] Local catalog is up to date.');
+/**
+   * PULL CATALOG: Fetches updated products from Firestore and updates local Dexie DB
+   */
+  public async pullProductsFromHub(forceFullSync = false): Promise<number> {
+    if (!navigator.onLine) {
+      console.info('[SyncService] Device is offline. Skipping catalog pull.');
       return 0;
     }
 
-    console.log(`[SyncService] Fetched ${snapshot.docs.length} updated products from Cloud.`);
+    const currentStoreId = this.tenantConfig.activeShop()?.code || 'mar-market';
+    const productsColRef = collection(this.firestore, `tenants/${currentStoreId}/products`);
 
-    // 3. Collect local dirty product barcodes to prevent overwriting unpushed local edits
-    const dirtyLocalProducts = await marketDb.products
-      .where('_syncStatus')
-      .equals('dirty')
-      .toArray();
-    const dirtyBarcodes = new Set(dirtyLocalProducts.map(p => String(p.barcode)));
+    // If local Dexie DB is empty (fresh browser or cleared cache), force a full pull regardless of localStorage timestamp
+    const localCount = await marketDb.products.count();
+    const lastSyncTime = localStorage.getItem(this.syncTimestampKey);
+    const isFullPull = forceFullSync || localCount === 0 || !lastSyncTime;
 
-    const productsToUpdate: Product[] = [];
-    let latestTimestampInBatch = lastSyncTime;
+    try {
+      const q = isFullPull
+        ? query(productsColRef)
+        : query(
+            productsColRef,
+            where('updatedAt', '>', lastSyncTime!),
+            orderBy('updatedAt', 'asc'),
+            limit(500)
+          );
 
-    for (const docSnap of snapshot.docs) {
-      const data = docSnap.data() as Product;
-      const barcode = String(data.barcode || docSnap.id);
-
-      // Conflict prevention: Skip if the cashier currently has pending local edits on this item
-      if (dirtyBarcodes.has(barcode)) {
-        console.warn(`[SyncService] Skipping remote update for ${barcode} due to pending local changes.`);
-        continue;
+      const snapshot = await getDocs(q);
+      if (snapshot.empty) {
+        return 0;
       }
 
-      // Mark locally as clean/synced
-      productsToUpdate.push({
-        ...data,
-        barcode: barcode,
-        _syncStatus: 'synced'
-      });
+      const dirtyLocalProducts = await marketDb.products
+        .where('_syncStatus')
+        .equals('dirty')
+        .toArray();
+      const dirtyBarcodes = new Set(dirtyLocalProducts.map(p => String(p.barcode)));
 
-      if (data.updatedAt && data.updatedAt > latestTimestampInBatch) {
-        latestTimestampInBatch = data.updatedAt;
+      const productsToUpdate: Product[] = [];
+      let latestTimestampInBatch = lastSyncTime || new Date().toISOString();
+
+      for (const docSnap of snapshot.docs) {
+        const data = docSnap.data() as any;
+        const barcode = String(data.barcode || docSnap.id).trim();
+        if (!barcode) continue;
+
+        if (dirtyBarcodes.has(barcode)) {
+          continue;
+        }
+
+        // Read ONLY genuine expiry fields; never fall back to statusDate
+        const cleanDate = normalizeDateToInput(data.expire || data.expireDate);
+
+productsToUpdate.push({
+  ...data,
+  id: String(data.id || docSnap.id),
+  barcode,
+  expire: cleanDate,
+  statusDate: undefined,
+  storeId: currentStoreId,
+  _syncStatus: 'synced'
+});
+
+        if (data.updatedAt && data.updatedAt > latestTimestampInBatch) {
+          latestTimestampInBatch = data.updatedAt;
+        }
       }
+
+      if (productsToUpdate.length > 0) {
+        await marketDb.products.bulkPut(productsToUpdate);
+      }
+
+      localStorage.setItem(this.syncTimestampKey, latestTimestampInBatch);
+      return productsToUpdate.length;
+    } catch (err) {
+      console.error('[SyncService] Failed to pull catalog from Hub:', err);
+      throw err;
     }
-
-    // 4. Batch update local Dexie database
-    if (productsToUpdate.length > 0) {
-      await marketDb.products.bulkPut(productsToUpdate);
-    }
-
-    // 5. Update last successful sync timestamp
-    localStorage.setItem(this.syncTimestampKey, latestTimestampInBatch);
-    console.log(`[SyncService] Updated ${productsToUpdate.length} items in local Dexie.`);
-
-    return productsToUpdate.length;
-  } catch (err) {
-    console.error('[SyncService] Failed to pull catalog from Hub:', err);
-    throw err;
   }
-}
 
 /**
  * Hard sync trigger: bypasses timestamp delta and pulls all products from Firestore
@@ -191,14 +188,14 @@ public async forcePullCatalog(): Promise<number> {
   public async saveProduct(product: Product): Promise<void> {
     const now = new Date().toISOString();
     const barcode = String(product.barcode || product.sku || product.id).trim();
-    const cleanDate = normalizeDateToInput(product.statusDate || product.expire);
+    const cleanDate = product.expire ? normalizeDateToInput(product.expire) : undefined;
     const currentStoreId = this.tenantConfig.activeShop()?.code || 'mar-market';
 
     const record: Product = {
       ...product,
       barcode,
-      statusDate: cleanDate,
-      expire: cleanDate,
+      expire: cleanDate || undefined,
+      statusDate: undefined,
       storeId: currentStoreId,
       updatedAt: now,
       _syncStatus: 'dirty'
@@ -345,6 +342,11 @@ private deepSanitize(obj: any): any {
         const cleanBarcode = String(item.barcode).replace(/\//g, '-');
         const sanitized = this.cleanUndefinedFields(cloudPayload);
         const docRef = doc(this.firestore, `tenants/${currentStoreId}/products/${cleanBarcode}`);
+
+        if (!item.expire) {
+          sanitized['expire'] = deleteField();
+        }
+        sanitized['statusDate'] = deleteField();
 
         batch.set(docRef, { ...sanitized, storeId: currentStoreId }, { merge: true });
       }

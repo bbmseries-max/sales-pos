@@ -12,7 +12,8 @@ import {
   Category, 
   SUPERMARKET_DEPARTMENTS, 
   MasterCategory, 
-  normalizeDateToInput 
+  normalizeDateToInput,
+  mapToIslandVat
 } from '../../core/models/market.models';
 
 export interface CategoryTab {
@@ -68,6 +69,7 @@ export class InventoryComponent implements OnInit {
   // Active editing item modal & feedback
   public editingProduct = signal<Product | null>(null);
   public feedbackMsg = signal<string | null>(null);
+  public isLookingUpBarcode = signal<boolean>(false);
 
   public async downloadHubCatalog(): Promise<void> {
     if (this.isSyncingCloud()) return;
@@ -217,10 +219,10 @@ export class InventoryComponent implements OnInit {
   }
 
   /**
-   * Unified expiration checker
+   * Unified expiration checker — checks ONLY genuine expire/expireDate (never statusDate)
    */
   public isProductExpired(product: Product): boolean {
-    const cleanDate = normalizeDateToInput(product.statusDate || product.expire || (product as any).expireDate);
+    const cleanDate = normalizeDateToInput(product.expire || (product as any).expireDate);
     if (!cleanDate) return false;
 
     const parts = cleanDate.split('-');
@@ -241,8 +243,49 @@ export class InventoryComponent implements OnInit {
     this.editingProduct.set({
       ...current,
       expire: normalized,
-      statusDate: normalized
+      statusDate: undefined
     });
+  }
+
+  /**
+   * One-click cleanup: wipes all mistaken expire & statusDate values locally in IndexedDB
+   * and marks modified items dirty so SyncService clears them in Firestore.
+   */
+  public async clearAllMistakenExpiryDates(): Promise<void> {
+    const confirmed = confirm(
+      'Θέλετε να καθαρίσετε όλες τις εσφαλμένες ημερομηνίες λήξης (από statusDate) σε όλα τα προϊόντα;'
+    );
+    if (!confirmed) return;
+
+    this.isLoading.set(true);
+    try {
+      const now = new Date().toISOString();
+      const all = await marketDb.products.toArray();
+      const updatedList: Product[] = [];
+
+      for (const p of all) {
+        if (p.expire || p.statusDate || (p as any).expireDate) {
+          updatedList.push({
+            ...p,
+            expire: undefined,
+            statusDate: undefined,
+            updatedAt: now,
+            _syncStatus: 'dirty'
+          });
+        }
+      }
+
+      if (updatedList.length > 0) {
+        await marketDb.products.bulkPut(updatedList);
+      }
+
+      await this.loadAllInventory();
+      await this.catalogService.loadInitialCatalog();
+      this.syncService.pushDeltaToHub().catch(console.error);
+      this.showToast(`✔ Καθαρίστηκαν ${updatedList.length} προϊόντα από ημερομηνίες λήξης.`);
+    } finally {
+      this.isLoading.set(false);
+    }
   }
 
   public onWeightedToggle(isWeighted: boolean): void {
@@ -283,16 +326,36 @@ export class InventoryComponent implements OnInit {
     const item = this.editingProduct();
     if (!item) return;
 
+    const cleanName = (item.name || '').trim();
+    const cleanBarcode = (item.barcode || '').trim();
+    if (!cleanName || !cleanBarcode) {
+      this.showToast('⚠️ Συμπληρώστε υποχρεωτικά Barcode και Όνομα προϊόντος.');
+      return;
+    }
+
     const activeCode = this.tenantConfig.activeShop()?.code || 'mar-market';
+    const qty = Number(item.stockQuantity ?? item.stock ?? 0);
+    const cleanVat = Number(item.vatRate ?? 13);
+    const excludeIsland = Boolean(item.excludeFromIslandVat);
 
     const updated: Product = {
       ...item,
+      barcode: cleanBarcode,
+      sku: item.sku || cleanBarcode,
+      name: cleanName,
+      vatRate: cleanVat,
+      excludeFromIslandVat: excludeIsland,
+      islandVatRate: excludeIsland ? undefined : item.islandVatRate,
+      expire: normalizeDateToInput(item.expire),
       costPrice: item.costPrice != null ? Number(item.costPrice) : 0,
+      purchasePrice: item.costPrice != null ? Number(item.costPrice) : 0,
       wholesalePrice:
         item.wholesalePrice != null && Number(item.wholesalePrice) > 0
           ? Number(item.wholesalePrice)
           : undefined,
       price: Number(item.price || 0),
+      stockQuantity: qty,
+      stock: qty,
       isWeighted: Boolean(item.isWeighted),
       storeId: item.storeId || activeCode,
       updatedAt: new Date().toISOString(),
@@ -307,6 +370,11 @@ export class InventoryComponent implements OnInit {
     this.syncService.pushDeltaToHub().catch(console.error);
     this.showToast(`Ενημερώθηκε: "${updated.name}"`);
   }
+
+  public getPreviewIslandVat(vatRate: number | undefined, exclude?: boolean): number {
+  const base = Number(vatRate ?? 13);
+  return exclude ? base : mapToIslandVat(base);
+}
 
   public async updateInlineStock(product: Product, delta: number): Promise<void> {
     const current = product.stockQuantity ?? 0;
@@ -429,5 +497,70 @@ if (!isAdmin) {
   private showToast(msg: string): void {
     this.feedbackMsg.set(msg);
     setTimeout(() => this.feedbackMsg.set(null), 2500);
+  }
+
+  public openNewProductModal(prefillBarcode = ''): void {
+    const activeCode = this.tenantConfig.activeShop()?.code || 'mar-market';
+    const cleanBarcode = prefillBarcode.trim();
+    const isWeighted = /^2[89]\d{11}$/.test(cleanBarcode);
+
+    this.editingProduct.set({
+      id: `PROD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6)}`,
+      barcode: cleanBarcode,
+      sku: cleanBarcode,
+      name: '',
+      price: 0,
+      costPrice: 0,
+      purchasePrice: 0,
+      vatRate: 13,
+      stockQuantity: 1,
+      stock: 1,
+      categoryId: 'cat-pantry',
+      categoryName: 'Παντοπωλείο & Τρόφιμα',
+      isWeighted,
+      isActive: true,
+      storeId: activeCode
+    });
+
+    if (cleanBarcode.length >= 8) {
+      this.lookupBarcodeForModal(cleanBarcode);
+    }
+  }
+
+  public async lookupBarcodeForModal(barcode: string): Promise<void> {
+    const clean = (barcode || '').trim();
+    if (clean.length < 6 || this.isLookingUpBarcode()) return;
+
+    // 1. Check if barcode already exists in this store to prevent accidental duplicates
+    const existing = this.allProducts().find(p => String(p.barcode).trim() === clean);
+    if (existing && existing.id !== this.editingProduct()?.id) {
+      this.editingProduct.set({ ...existing });
+      this.showToast(`Το barcode υπάρχει ήδη — άνοιξε για επεξεργασία: "${existing.name}"`);
+      return;
+    }
+
+    // 2. Query Open Food Facts for Greek/EU product metadata
+    this.isLookingUpBarcode.set(true);
+    try {
+      const match = await this.catalogService.fetchFromOpenFoodFacts(clean);
+      const current = this.editingProduct();
+      if (match && current) {
+        this.editingProduct.set({
+          ...current,
+          barcode: clean,
+          sku: clean,
+          name: current.name?.trim() ? current.name : match.name,
+          brand: current.brand || match.brand,
+          categoryId: match.categoryId,
+          categoryName: match.categoryName,
+          vatRate: match.suggestedVatRate,
+          imageUrl: current.imageUrl || match.imageUrl,
+          image: current.image || match.imageUrl
+        });
+        this.showToast(`✔ Βρέθηκε στο Open Food Facts: "${match.name}"`);
+      }
+    } finally {
+      this.isLookingUpBarcode.set(false);
+    }
   }
 }

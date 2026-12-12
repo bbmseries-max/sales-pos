@@ -1328,13 +1328,19 @@ public combinedPaymentTotal = computed(() => {
 
   @HostListener('window:keydown', ['$event'])
   onGlobalKey(event: KeyboardEvent): void {
-    const isModalOpen = this.showQuickRegisterModal() || this.showPaymentModal() || 
-                        this.showPriceCheckModal() || this.showCashDrawerModal() || 
-                        this.showCustomerModal() || this.showShiftHandoverModal() || 
-                        this.showWeightModal() || 
-                        this.showMyDataConfig() || this.showOutOfStockModal() || 
-                        this.showEmployeeModal() || this.showDiscountModal() || 
-                        this.shiftService.isLocked();
+    const isModalOpen =
+      this.showQuickRegisterModal() ||
+      this.showPaymentModal() ||
+      this.showPriceCheckModal() ||
+      this.showCashDrawerModal() ||
+      this.showCustomerModal() ||
+      this.showShiftHandoverModal() ||
+      this.showWeightModal() ||
+      this.showMyDataConfig() ||
+      this.showOutOfStockModal() ||
+      this.showEmployeeModal() ||
+      this.showDiscountModal() ||
+      this.shiftService.isLocked();
 
     if (this.showOutOfStockModal() && (event.key === 'Enter' || event.key === 'Escape')) {
       event.preventDefault();
@@ -1342,11 +1348,19 @@ public combinedPaymentTotal = computed(() => {
       return;
     }
 
-    this.scanner.handleGlobalKey(event, isModalOpen, (code) => this.onBarcodeScanned(code));
+    const target = event.target as HTMLElement | null;
+    const isTypingInField =
+      target?.tagName === 'INPUT' ||
+      target?.tagName === 'TEXTAREA' ||
+      target?.tagName === 'SELECT';
+
+    // Only capture global scanner keystrokes when focus is NOT already inside an input field
+    if (!isTypingInField) {
+      this.scanner.handleGlobalKey(event, isModalOpen, (code) => this.onBarcodeScanned(code));
+    }
 
     if (event.code === 'Space' && !this.showPaymentModal() && this.cart.items().length > 0) {
-      const target = event.target as HTMLElement;
-      if (target.tagName !== 'INPUT' && target.tagName !== 'SELECT' && target.tagName !== 'TEXTAREA') {
+      if (!isTypingInField) {
         event.preventDefault();
         this.openPayment();
       }
@@ -1378,7 +1392,7 @@ public combinedPaymentTotal = computed(() => {
     }
 
     const now = Date.now();
-    if (this.isProcessingScan || (code === this.lastScannedCode && (now - this.lastScannedTimestamp) < 600)) {
+    if (this.isProcessingScan || (code === this.lastScannedCode && now - this.lastScannedTimestamp < 600)) {
       return;
     }
 
@@ -1409,6 +1423,27 @@ public combinedPaymentTotal = computed(() => {
     }
   }
 
+  public onSearchEnter(event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+
+    const query = this.searchQuery().trim();
+    if (!query) return;
+
+    if (/^\d{8,14}$/.test(query)) {
+      this.onBarcodeScanned(query);
+      return;
+    }
+
+    if (this.searchResults().length === 1) {
+      this.selectProduct(this.searchResults()[0]);
+      return;
+    }
+    this.onBarcodeScanned(query);
+  }
+
   public checkExpiryStatus(expireDate?: string): 'VALID' | 'WARNING' | 'EXPIRED' {
     if (!expireDate) return 'VALID';
     const today = new Date();
@@ -1420,12 +1455,6 @@ public combinedPaymentTotal = computed(() => {
     if (diffDays < 0) return 'EXPIRED';
     if (diffDays <= 3) return 'WARNING';
     return 'VALID';
-  }
-
-  public onSearchEnter(): void {
-    const query = this.searchQuery().trim();
-    if (!query) return;
-    this.onBarcodeScanned(query);
   }
 
   public async onSearch(query: string): Promise<void> {
@@ -1666,12 +1695,14 @@ public combinedPaymentTotal = computed(() => {
 public async handleForceCatalogPull(): Promise<void> {
     try {
       const total = await this.syncService.forcePullCatalog();
-      alert(`Ο κατάλογος ενημερώθηκε επιτυχώς! Λήφθηκαν ${total} προϊόντα.`);
+      await this.catalogService.loadInitialCatalog();
+      await this.refreshPinnedProducts();
+      this.flashFeedback(`✔ Ο κατάλογος ενημερώθηκε (${total} προϊόντα)!`, 'success');
     } catch (error) {
-      alert('Σφάλμα κατά την πλήρη λήψη του καταλόγου.');
+      this.flashFeedback('⛔ Σφάλμα κατά τη λήψη του καταλόγου από το Firebase.', 'error');
       console.error(error);
     }
-  } 
+  }
 
   public hasActiveInvoiceSubscription(): boolean {
     if (this.tenantConfig.isTenantLoading()) {
@@ -1921,6 +1952,25 @@ public async handleForceCatalogPull(): Promise<void> {
       'info'
     );
     this.focusBarcodeInput();
+  }
+
+  public async handleInitialAdminSetup(payload: {
+    pin: string;
+    confirmPin: string;
+    adminName: string;
+  }): Promise<void> {
+    this.pinError.set('');
+    const res = await this.shiftService.setupInitialAdminPin(
+      payload.pin,
+      payload.confirmPin,
+      payload.adminName
+    );
+    if (!res.success) {
+      this.pinError.set(res.message);
+      return;
+    }
+    this.flashFeedback(`✔ ${res.message}`, 'success');
+    setTimeout(() => this.focusBarcodeInput(), 150);
   }
 
 } 

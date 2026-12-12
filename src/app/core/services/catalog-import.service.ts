@@ -1,7 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { marketDb } from '../db/market-db';
-import { Product } from '../models';
-import { TenantConfigService } from './tenant-config.service';
+import { Product, normalizeDateToInput } from '../models';import { TenantConfigService } from './tenant-config.service';
 import { MarketCatalogService } from './market-catalog.service';
 
 export interface ImportParsedRow {
@@ -11,6 +10,7 @@ export interface ImportParsedRow {
   categoryName?: string;
   categoryId?: string;
   price: number;
+  wholesalePrice?: number;
   costPrice?: number;
   vatRate: number;
   stockQuantity: number;
@@ -26,6 +26,7 @@ interface HeaderIndices {
   name: number;
   category: number;
   price: number;
+  wholesale: number;
   cost: number;
   vat: number;
   stock: number;
@@ -39,12 +40,19 @@ export class CatalogImportService {
   private catalogService = inject(MarketCatalogService);
   public tenantConfig = inject(TenantConfigService);
 
-  public generateSampleCsv(): string {
+ /**
+   * Generates a UTF-8 BOM semicolon CSV template.
+   * - If the active store already has products in Dexie, exports up to `maxRows` real products
+   *   (pass Infinity to export the entire store catalog for round-trip Excel editing).
+   * - If the store is brand-new (0 products), falls back to 5 Greek supermarket starter rows.
+   */
+  public async generateSampleCsv(storeId?: string, maxRows = 10): Promise<string> {
     const headers = [
       'Barcode',
       'Name',
       'Category',
       'RetailPrice',
+      'WholesalePrice',
       'CostPrice',
       'VAT',
       'Stock',
@@ -53,18 +61,62 @@ export class CatalogImportService {
       'IsWeighted'
     ];
 
-    const sampleRows = [
-      '5201004001010;Φέτα Δωδώνη ΠΟΠ 400g;Γαλακτοκομικά;5.80;4.10;13;25;2026-12-31;A2;0',
-      '5201010101010;Γάλα Όλυμπος Επιλεγμένο 1L;Γαλακτοκομικά;1.85;1.30;13;40;2026-09-15;A1;0',
-      '5201123456789;Barilla Spaghetti No5 500g;Ζυμαρικά;1.45;0.95;13;60;2027-05-30;B4;0',
-      '5201999888777;Μήλα Στάρκιν Αγιάς (Κιλό);Μανάβικη;2.10;1.20;13;50;;C1;1',
-      '5200000000123;Coca-Cola Regular 330ml;Αναψυκτικά;0.90;0.55;24;120;2027-01-01;D3;0'
-    ];
+    const escapeCsv = (val: unknown): string => {
+      if (val === undefined || val === null) return '';
+      const str = String(val).replace(/\r?\n/g, ' ').trim();
+      return str.includes(';') || str.includes('"')
+        ? `"${str.replace(/"/g, '""')}"`
+        : str;
+    };
 
-    return '\uFEFF' + headers.join(';') + '\n' + sampleRows.join('\n');
+    const allLocal = await marketDb.products.toArray();
+    const activeCode = (storeId || '').trim().toLowerCase();
+    const storeProducts = allLocal.filter((p) => {
+      if (p.isActive === false) return false;
+      if (!activeCode) return true;
+      return (p.storeId || 'mar-market').trim().toLowerCase() === activeCode;
+    });
+
+    let rows: string[] = [];
+
+    if (storeProducts.length > 0) {
+      const slice = Number.isFinite(maxRows)
+        ? storeProducts.slice(0, maxRows)
+        : storeProducts;
+
+      rows = slice.map((p) =>
+        [
+          escapeCsv(p.barcode),
+          escapeCsv(p.name),
+          escapeCsv(p.categoryName || p.categoryId || 'Γενικά Τρόφιμα'),
+          (Number(p.price) || 0).toFixed(2),
+          p.wholesalePrice && Number(p.wholesalePrice) > 0
+            ? Number(p.wholesalePrice).toFixed(2)
+            : '',
+          (Number(p.costPrice) || 0).toFixed(2),
+          Number(p.vatRate ?? 13),
+          Number(p.stockQuantity ?? 0),
+          escapeCsv(p.expire || ''),
+          escapeCsv(p.shelfLocation || ''),
+          p.isWeighted ? 1 : 0
+        ].join(';')
+      );
+    } else {
+      // Fallback starter rows for a brand-new empty store
+      rows = [
+        '5201004001010;Φέτα Δωδώνη ΠΟΠ 400g;Γαλακτοκομικά & Ψυγείου;5.80;;4.10;13;25;2026-12-31;A2;0',
+        '5201010101010;Γάλα Όλυμπος Επιλεγμένο 1L;Γαλακτοκομικά & Ψυγείου;1.85;;1.30;13;40;2027-01-15;A1;0',
+        '5201123456789;Barilla Spaghetti No5 500g;Τρόφιμα Παντοπωλείου;1.45;;0.95;13;60;2027-05-30;B4;0',
+        '5201999888777;Μήλα Στάρκιν Αγιάς (Κιλό);Φρούτα & Λαχανικά;2.10;;1.20;13;50;;C1;1',
+        '5200000000123;Coca-Cola Regular 330ml;Αναψυκτικά & Ποτά;0.90;;0.55;24;120;2027-01-01;D3;0'
+      ];
+    }
+
+    // Prepend UTF-8 BOM (\uFEFF) so Greek characters open cleanly in Microsoft Excel
+    return '\uFEFF' + [headers.join(';'), ...rows].join('\r\n');
   }
 
-  public parseCsvText(rawText: string): ImportParsedRow[] {
+   public parseCsvText(rawText: string): ImportParsedRow[] {
     const cleanText = rawText.replace(/^\uFEFF/, '').trim();
     if (!cleanText) return [];
 
@@ -83,29 +135,36 @@ export class CatalogImportService {
     else if (pipeCount > semicolonCount && pipeCount > commaCount) delimiter = '|';
     else if (commaCount > semicolonCount) delimiter = ',';
 
-    // Check if line 1 is a header or data
-    const hasHeader = /barcode|ean|κωδικ|name|ονομα|τιμη|price|retail|category/i.test(firstLine);
+    // Strip Greek tonos accents before checking headers so "Όνομα" / "Τιμή" / "Κωδικός" match reliably
+    const stripAccents = (s: string) =>
+      s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+    const normalizedFirstLine = stripAccents(firstLine);
+    const hasHeader = /barcode|ean|sku|κωδικ|name|ονομα|περιγραφ|τιμη|price|retail|category|κατηγορ/.test(
+      normalizedFirstLine
+    );
 
     let colIndex: HeaderIndices;
     let dataLines: string[];
 
     if (hasHeader) {
-      const headers = this.parseLine(firstLine, delimiter).map(h => h.trim().toLowerCase());
+      const headers = this.parseLine(firstLine, delimiter).map(h => stripAccents(h.trim()));
       colIndex = this.mapHeaderIndices(headers);
       dataLines = lines.slice(1);
     } else {
-      // Positional defaults: [0: barcode, 1: name, 2: price, 3: vat, 4: stock, 5: category]
+      // Positional defaults matching the 11-column template when headers are omitted
       colIndex = {
         barcode: 0,
         name: 1,
-        price: 2,
-        vat: 3,
-        stock: 4,
-        category: 5,
-        cost: -1,
-        expiry: -1,
-        shelf: -1,
-        weighted: -1
+        category: 2,
+        price: 3,
+        wholesale: 4,
+        cost: 5,
+        vat: 6,
+        stock: 7,
+        expiry: 8,
+        shelf: 9,
+        weighted: 10
       };
       dataLines = lines;
     }
@@ -116,29 +175,44 @@ export class CatalogImportService {
       const cols = this.parseLine(dataLines[i], delimiter);
       if (cols.length === 0 || (cols.length === 1 && !cols[0].trim())) continue;
 
-      const barcode = this.getCol(cols, colIndex.barcode).trim();
+      const barcode = this.getCol(cols, colIndex.barcode).replace(/\s+/g, '').trim();
       const name = this.getCol(cols, colIndex.name).trim();
-      const rawPrice = this.getCol(cols, colIndex.price).replace(',', '.').trim();
-      const rawCost = this.getCol(cols, colIndex.cost).replace(',', '.').trim();
-      const rawVat = this.getCol(cols, colIndex.vat).replace(',', '.').trim();
-      const rawStock = this.getCol(cols, colIndex.stock).replace(',', '.').trim();
-      const rawExpiry = this.getCol(cols, colIndex.expiry).trim();
-      const categoryName = this.getCol(cols, colIndex.category).trim() || 'Παντοπωλείο & Τρόφιμα';
-      const shelfLocation = this.getCol(cols, colIndex.shelf).trim();
-      const rawWeighted = this.getCol(cols, colIndex.weighted).trim().toLowerCase();
 
-      const price = parseFloat(rawPrice) || 0;
-      const costPrice = rawCost ? parseFloat(rawCost) : Number((price * 0.7).toFixed(2));
-      const vatRate = rawVat !== '' && !isNaN(parseInt(rawVat, 10)) ? parseInt(rawVat, 10) : 13;
-      const stockQuantity = rawStock !== '' && !isNaN(parseFloat(rawStock)) ? parseFloat(rawStock) : 10;
-      const isWeighted = rawWeighted === '1' || rawWeighted === 'true' || rawWeighted === 'yes' || rawWeighted === 'ναι';
+      if (!barcode && !name) {
+        continue;
+      }
+
+      const rawCategory = this.getCol(cols, colIndex.category).trim();
+      const rawVat = this.getCol(cols, colIndex.vat).trim();
+
+      const inferred = this.catalogService.inferDepartmentAndVat(
+        rawCategory || name,
+        rawVat !== '' ? this.normalizeVatSafe(rawVat, 13) : null
+      );
+
+      const price = this.parseNumberSafe(this.getCol(cols, colIndex.price), 0);
+
+      const rawWholesaleStr = this.getCol(cols, colIndex.wholesale).trim();
+      const parsedWholesale = rawWholesaleStr ? this.parseNumberSafe(rawWholesaleStr, 0) : 0;
+      const wholesalePrice = parsedWholesale > 0 ? Number(parsedWholesale.toFixed(2)) : undefined;
+
+      const rawCostStr = this.getCol(cols, colIndex.cost).trim();
+      const costPrice = rawCostStr
+        ? this.parseNumberSafe(rawCostStr, 0)
+        : Number((price * 0.7).toFixed(2));
+
+      const stockQuantity = this.parseNumberSafe(this.getCol(cols, colIndex.stock), 10);
+      const expire = this.parseExpiryCell(this.getCol(cols, colIndex.expiry));      const shelfLocation = this.getCol(cols, colIndex.shelf).trim();
+      const rawWeighted = this.getCol(cols, colIndex.weighted).trim().toLowerCase();
+      const isWeighted =
+        rawWeighted === '1' ||
+        rawWeighted === 'true' ||
+        rawWeighted === 'yes' ||
+        rawWeighted === 'ναι' ||
+        /^2[89]\d{11}$/.test(barcode);
 
       let isValid = true;
       let validationError = '';
-
-      if (!barcode && !name) {
-        continue; // Skip empty rows
-      }
 
       if (!name) {
         isValid = false;
@@ -152,12 +226,14 @@ export class CatalogImportService {
         barcode,
         sku: barcode,
         name,
-        categoryName,
+        categoryId: inferred.categoryId,
+        categoryName: inferred.categoryName,
         price: Number(price.toFixed(2)),
+        wholesalePrice,
         costPrice: Number(costPrice.toFixed(2)),
-        vatRate,
+        vatRate: inferred.vatRate,
         stockQuantity,
-        expire: rawExpiry || undefined,
+        expire,
         shelfLocation: shelfLocation || undefined,
         isWeighted,
         isValid,
@@ -199,23 +275,32 @@ export class CatalogImportService {
     let updated = 0;
     const productsToPut: Product[] = [];
 
+    // Deduplicate rows within the same CSV (last row wins)
+    const dedupedByBarcode = new Map<string, ImportParsedRow>();
     for (const row of validRows) {
+      dedupedByBarcode.set(row.barcode, row);
+    }
+
+    for (const row of dedupedByBarcode.values()) {
       const existing = barcodeMap.get(row.barcode);
 
       if (existing && mode === 'UPSERT') {
         const updatedProd: Product = {
           ...existing,
           name: row.name,
+          categoryId: row.categoryId || existing.categoryId,
           categoryName: row.categoryName || existing.categoryName,
           price: row.price,
           costPrice: row.costPrice ?? existing.costPrice,
+          purchasePrice: row.costPrice ?? existing.purchasePrice,
           vatRate: row.vatRate,
           stockQuantity: row.stockQuantity,
           stock: row.stockQuantity,
-          expire: row.expire || existing.expire,
+          wholesalePrice: row.wholesalePrice ?? existing.wholesalePrice,
+          expire: normalizeDateToInput(row.expire) || existing.expire,
           shelfLocation: row.shelfLocation || existing.shelfLocation,
           isWeighted: row.isWeighted ?? existing.isWeighted,
-          storeId: currentStoreCode, // Ensures storeId is preserved/repaired
+          storeId: currentStoreCode,
           updatedAt: new Date().toISOString(),
           _syncStatus: 'dirty'
         };
@@ -231,13 +316,15 @@ export class CatalogImportService {
           categoryName: row.categoryName || 'Παντοπωλείο & Τρόφιμα',
           price: row.price,
           costPrice: row.costPrice,
+          purchasePrice: row.costPrice,
           vatRate: row.vatRate,
           stockQuantity: row.stockQuantity,
           stock: row.stockQuantity,
-          expire: row.expire,
+          wholesalePrice: row.wholesalePrice,
+          expire: normalizeDateToInput(row.expire),
           shelfLocation: row.shelfLocation,
           isWeighted: row.isWeighted || false,
-          storeId: currentStoreCode, // FIX: Assign active store code
+          storeId: currentStoreCode,
           isActive: true,
           isPinned: false,
           createdAt: new Date().toISOString(),
@@ -253,7 +340,32 @@ export class CatalogImportService {
     await marketDb.products.bulkPut(productsToPut);
     await this.catalogService.loadInitialCatalog();
 
+    // Push imported catalog to Firestore /tenants/{shopCode}/products in background
+    this.catalogService.batchSyncProductsToCloud(productsToPut).catch(err => {
+      console.warn('[CatalogImport] Cloud batch sync queued for retry:', err);
+    });
+
     return { added, updated };
+  }
+
+  private parseExpiryCell(raw: string): string | undefined {
+    const s = (raw || '').trim();
+    if (!s) return undefined;
+
+    // 1. DD/MM/YYYY, DD-MM-YYYY, or DD.MM.YYYY
+    const dmyFull = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+    if (dmyFull) {
+      return `${dmyFull[3]}-${dmyFull[2].padStart(2, '0')}-${dmyFull[1].padStart(2, '0')}`;
+    }
+
+    // 2. Excel 2-digit year DD/MM/YY or DD.MM.YY (assumes 20xx)
+    const dmyShort = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2})$/);
+    if (dmyShort) {
+      return `20${dmyShort[3]}-${dmyShort[2].padStart(2, '0')}-${dmyShort[1].padStart(2, '0')}`;
+    }
+
+    // 3. Fallback to shared ISO / Timestamp normalizer
+    return normalizeDateToInput(s);
   }
 
   private mapHeaderIndices(headers: string[]): HeaderIndices {
@@ -262,11 +374,12 @@ export class CatalogImportService {
     };
 
     return {
-      barcode: findIdx(['barcode', 'ean', 'κωδικος', 'barcode/ean', 'code']),
+      barcode: findIdx(['barcode', 'ean', 'sku', 'κωδικος', 'code']),
       name: findIdx(['name', 'title', 'περιγραφη', 'ονομα', 'ειδος', 'item']),
       category: findIdx(['category', 'κατηγορια', 'group', 'τμημα']),
       price: findIdx(['retailprice', 'price', 'λιανικη', 'τιμη', 'τιμη λιανικης']),
-      cost: findIdx(['costprice', 'cost', 'χονδρικη', 'κοστος', 'τιμη αγορας']),
+      wholesale: findIdx(['wholesaleprice', 'wholesale', 'χονδρικη', 'τιμη χονδρικης']),
+      cost: findIdx(['costprice', 'cost', 'purchaseprice', 'κοστος', 'τιμη αγορας', 'αγορα']),
       vat: findIdx(['vat', 'φπα', 'tax', 'συντελεστης']),
       stock: findIdx(['stock', 'αποθεμα', 'ποσοτητα', 'qty', 'quantity']),
       expiry: findIdx(['expiry', 'expire', 'ληξη', 'ημερομηνια ληξης', 'date']),
@@ -298,4 +411,54 @@ export class CatalogImportService {
     values.push(current.trim().replace(/^"|"$/g, ''));
     return values;
   }
+
+  private parseNumberSafe(raw: string | undefined, fallback = 0): number {
+    if (!raw) return fallback;
+    const normalized = raw.replace(/[€$\s]/g, '').replace(',', '.').trim();
+    const num = Number(normalized);
+    return Number.isFinite(num) ? num : fallback;
+  }
+
+  /**
+   * Resolves column indices from the header row (case-insensitive, BOM-stripped).
+   * Falls back to standard 11-column positions when no header row is detected.
+   */
+  private resolveColumnMap(firstCols: string[]): { hasHeader: boolean; idx: Record<string, number> } {
+    const cleaned = firstCols.map((c) => c.replace(/^\uFEFF/, '').trim().toLowerCase());
+    const hasHeader = cleaned.some((c) =>
+      ['barcode', 'ean', 'sku', 'κωδικός', 'name', 'όνομα', 'περιγραφή'].includes(c)
+    );
+
+    const findIdx = (aliases: string[], defaultIdx: number): number => {
+      if (!hasHeader) return defaultIdx;
+      const found = cleaned.findIndex((c) => aliases.includes(c));
+      return found >= 0 ? found : -1;
+    };
+
+    return {
+      hasHeader,
+      idx: {
+        barcode: findIdx(['barcode', 'ean', 'sku', 'κωδικός', 'κωδικος'], 0),
+        name: findIdx(['name', 'title', 'product', 'όνομα', 'ονομα', 'περιγραφή', 'περιγραφη'], 1),
+        category: findIdx(['category', 'department', 'κατηγορία', 'κατηγορια', 'τμήμα'], 2),
+        price: findIdx(['retailprice', 'price', 'retail', 'λιανική', 'λιανικη', 'τιμή', 'τιμη'], 3),
+        wholesalePrice: findIdx(['wholesaleprice', 'wholesale', 'χονδρική', 'χονδρικη', 'τιμή χονδρικής'], 4),
+        costPrice: findIdx(['costprice', 'cost', 'purchaseprice', 'αγορά', 'αγορα', 'κόστος'], 5),
+        vat: findIdx(['vat', 'vatrate', 'φπα', 'φ.π.α.', 'φπα %'], 6),
+        stock: findIdx(['stock', 'stockquantity', 'qty', 'απόθεμα', 'αποθεμα', 'ποσότητα'], 7),
+        expire: findIdx(['expirydate', 'expire', 'expiration', 'λήξη', 'ληξη', 'ημ. λήξης'], 8),
+        shelfLocation: findIdx(['shelflocation', 'shelf', 'ράφι', 'ραφι', 'θέση'], 9),
+        isWeighted: findIdx(['isweighted', 'weighted', 'ζυγιζόμενο', 'ζυγιζομενο', 'κιλό'], 10),
+      },
+    };
+  }
+
+  private normalizeVatSafe(raw: string, fallbackVat: number): number {
+    if (!raw || !raw.trim()) return fallbackVat;
+    const num = this.parseNumberSafe(raw, fallbackVat);
+    if (num > 1 && num < 2) return Math.round((num - 1) * 100); // 1.13 -> 13
+    if (num > 0 && num < 1) return Math.round(num * 100);        // 0.13 -> 13
+    const rounded = Math.round(num);
+    return [0, 4, 6, 9, 13, 17, 24].includes(rounded) ? rounded : fallbackVat; 
+   }
 }

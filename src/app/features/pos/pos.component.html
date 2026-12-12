@@ -36,16 +36,6 @@
         <span class="hidden sm:inline">{{ !syncService.isOnline() ? 'Offline' : (syncService.isSyncing() ? 'Sync...' : 'Online') }}</span>
       </button>
 
-      <!-- Desktop-Only Quick Header Tools -->
-      <button
-        type="button"
-        (click)="handleForceCatalogPull()"
-        [disabled]="!syncService.isOnline() || syncService.isSyncing()"
-        class="hidden lg:flex px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600/80 hover:bg-indigo-600 text-white items-center gap-1 shrink-0 cursor-pointer">
-        <span>🔄</span>
-        <span>Κατάλογος</span>
-      </button>
-
       <button 
         type="button"
         (click)="openPriceCheck()" 
@@ -102,6 +92,15 @@
           <span>👤</span>
           <span>Υπάλληλοι</span>
         </button>
+        <!-- Desktop-Only Quick Header Tools -->
+      <button
+        type="button"
+        (click)="handleForceCatalogPull()"
+        [disabled]="!syncService.isOnline() || syncService.isSyncing()"
+        class="hidden lg:flex px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600/80 hover:bg-indigo-600 text-white items-center gap-1 shrink-0 cursor-pointer">
+        <span>🔄</span>
+        <span>Κατάλογος</span>
+      </button>
       }
 
       <!-- MOBILE TOOLS DRAWER BUTTON (< lg) -->
@@ -689,8 +688,11 @@
   <app-pos-lock-screen 
     [isLocked]="true" 
     [cashiers]="shiftService.allCashiers()" 
-    [errorMessage]="pinError()" 
+    [errorMessage]="pinError()"
+    [isSetupMode]="shiftService.needsInitialAdminSetup()"
+    [defaultAdminName]="tenantConfig.activeShop()['clientName'] || tenantConfig.activeShop().name"
     (pinSubmit)="handlePinSubmit($event)"
+    (setupSubmit)="handleInitialAdminSetup($event)"
   />
 }
 

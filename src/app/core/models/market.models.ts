@@ -1,6 +1,7 @@
 import type { CartItem } from './cart.model';
+import type { Product, MasterCategory } from './product.model';
 import { StoreHardwareSettings } from './store-tenant.model';
-export type { Product, Category } from './product.model';
+export type { Product, Category, MasterCategory } from './product.model';
 export type { CartItem, HeldTicket } from './cart.model';
 export type { Customer } from './customer.model';
 export type { Cashier, CashierShift, ShiftPaymentSummary, CashMovement } from './cashier-shift.model';
@@ -9,12 +10,6 @@ export type { Supplier, PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } 
 
 export type PaymentMethod = 'Cash' | 'Card' | 'Debit' | 'Split';
 
-export interface MasterCategory {
-  id?: string | number;
-  name: string;
-  sku?: string;
-  icon: string;
-}
 
 export interface MarketCompanyProfile {
   name?: string;
@@ -132,37 +127,99 @@ export const SUPERMARKET_DEPARTMENTS: MasterCategory[] = [
 ];
 
 /**
- * Normalizes any date input (Firestore Timestamp, DD/MM/YYYY, ISO, string) into 'YYYY-MM-DD'
+ * Normalizes any date input (Firestore Timestamp, DD/MM/YYYY, DD.MM.YYYY, DD-MM-YY, ISO)
+ * into strict 'YYYY-MM-DD' without UTC day-shift bugs.
  */
 export function normalizeDateToInput(raw: any): string | undefined {
   if (!raw) return undefined;
 
-  // 1. Handle Firestore Timestamp objects { seconds, nanoseconds }
-  if (typeof raw === 'object' && 'seconds' in raw) {
-    const d = new Date(raw.seconds * 1000);
-    return isNaN(d.getTime()) ? undefined : d.toISOString().split('T')[0];
+  // 1. Firestore Timestamp objects { seconds, nanoseconds } or toDate()
+  if (typeof raw === 'object') {
+    if (typeof raw.toDate === 'function') {
+      const d = raw.toDate();
+      return isNaN(d.getTime()) ? undefined : d.toISOString().split('T')[0];
+    }
+    if ('seconds' in raw) {
+      const d = new Date(Number(raw.seconds) * 1000);
+      return isNaN(d.getTime()) ? undefined : d.toISOString().split('T')[0];
+    }
   }
 
   const str = String(raw).trim();
   if (!str || str === 'null' || str === 'undefined' || str === '0') return undefined;
 
-  // 2. Handle DD/MM/YYYY or DD-MM-YYYY (e.g. 22/04/2022)
-  if (str.includes('/') || (str.includes('-') && str.split('-')[0].length <= 2)) {
-    const delimiter = str.includes('/') ? '/' : '-';
-    const parts = str.split(delimiter);
-    if (parts.length === 3) {
-      const day = parts[0].padStart(2, '0');
-      const month = parts[1].padStart(2, '0');
-      const year = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
-      return `${year}-${month}-${day}`;
-    }
+  // 2. ISO date prefix first (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss...)
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
   }
 
-  // 3. Handle standard ISO or YYYY-MM-DD
+  // 3. European / Greek Excel formats: DD/MM/YYYY, DD.MM.YYYY, DD-MM-YYYY (and 2-digit YY)
+  const dmyMatch = str.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/);
+  if (dmyMatch) {
+    const day = dmyMatch[1].padStart(2, '0');
+    const month = dmyMatch[2].padStart(2, '0');
+    const year = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
+    return `${year}-${month}-${day}`;
+  }
+
+  // 4. Fallback for other parseable date strings
   const d = new Date(str);
   if (!isNaN(d.getTime())) {
     return d.toISOString().split('T')[0];
   }
 
   return undefined;
+}
+
+export function mapToIslandVat(standardVat: number): number {
+  switch (Math.round(standardVat)) {
+    case 24:
+      return 17;
+    case 13:
+      return 9;
+    case 6:
+      return 4;
+    case 0:
+      return 0;
+    default:
+      return standardVat;
+  }
+}
+
+export function resolveEffectiveVatRate(
+  product: Pick<Product, 'vatRate' | 'islandVatRate' | 'excludeFromIslandVat'>,
+  applyIslandRate: boolean
+): number {
+  const baseVat = Number(product.vatRate ?? 13);
+  if (!applyIslandRate || product.excludeFromIslandVat) {
+    return baseVat;
+  }
+  if (product.islandVatRate !== undefined && product.islandVatRate !== null) {
+    return Number(product.islandVatRate);
+  }
+  return mapToIslandVat(baseVat);
+}
+
+/**
+ * Maps effective VAT % to AADE myDATA / ΦΗΜ Bridge vatCategory codes (1..8).
+ */
+export function getMyDataVatCategory(effectiveVatRate: number): number {
+  switch (Math.round(effectiveVatRate)) {
+    case 24:
+      return 1;
+    case 13:
+      return 2;
+    case 6:
+      return 3;
+    case 17:
+      return 4;
+    case 9:
+      return 5;
+    case 4:
+      return 6;
+    case 0:
+    default:
+      return 7;
+  }
 }

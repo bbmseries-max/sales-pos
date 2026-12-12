@@ -2,9 +2,12 @@ export interface Category {
   id: string;
   name: string;
   tenantId?: string;
+  sku?: string;
   icon?: string;
   count?: number;
 }
+
+export type MasterCategory = Category & { icon: string };
 
 export interface Product {
   id?: string | number;
@@ -37,5 +40,7 @@ export interface Product {
   updatedAt?: string;
   notes?: string;
   deletedAt?: string;
+  islandVatRate?: number;
+  excludeFromIslandVat?: boolean;
   _syncStatus?: 'synced' | 'dirty' | 'pending';
 }

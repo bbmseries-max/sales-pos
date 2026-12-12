@@ -46,6 +46,13 @@
       <button type="button" routerLink="/import" routerLinkActive="!bg-purple-600 !text-white !border-purple-500 shadow-md ring-2 ring-purple-500/30" class="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 hover:text-white transition-all cursor-pointer">
         <span>📥</span><span>Εισαγωγή Excel</span>
       </button>
+      <button
+        type="button"
+        (click)="openNewProductModal()"
+        class="h-10 px-4 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-950/50 transition flex items-center gap-2 cursor-pointer"
+      >
+        <span>➕ Νέο Προϊόν</span>
+      </button>
       <button type="button" (click)="isEmployeeModalOpen.set(true)" class="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 hover:text-white transition-all cursor-pointer">
         <span>👥</span><span>Προσωπικό &amp; Βάρδιες</span>
       </button>
@@ -86,7 +93,7 @@
       </div>
     </div>
 
-    <!-- Filter Buttons (2x2 Grid on mobile so nothing clips, inline flex on desktop) -->
+    <!-- Filter Buttons -->
     <div class="grid grid-cols-2 lg:flex lg:items-center gap-1.5 sm:gap-2">
       <button 
         type="button"
@@ -200,7 +207,6 @@
       <div class="lg:hidden flex-1 overflow-y-auto p-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2.5">
         @for (p of products(); track p.id) {
           <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 space-y-2.5 shadow">
-            <!-- Top Row: Image + Name/Barcode + Pin -->
             <div class="flex items-start gap-2.5">
               <img 
                 [src]="catalogService.getProductImageUrl(p)" 
@@ -229,7 +235,6 @@
               </button>
             </div>
 
-            <!-- Middle Row: 3-Price Badges (Αγορά / Χονδρική / Λιανική) -->
             <div class="grid grid-cols-3 gap-1.5 bg-slate-950/90 p-2 rounded-xl border border-slate-800/80 text-center font-mono">
               <div>
                 <div class="text-[9px] uppercase text-slate-500">Αγορά</div>
@@ -247,7 +252,6 @@
               </div>
             </div>
 
-            <!-- Bottom Row: Stock Stepper + Edit Button -->
             <div class="flex items-center justify-between gap-2 pt-0.5">
               <div class="inline-flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1">
                 <button 
@@ -443,181 +447,6 @@
       </div>
     </main>
   </div>
-
-  <!-- EDIT PRODUCT MODAL (Keep your existing @if (editingProduct(); as item) block unchanged below) -->
-  @if (editingProduct(); as item) {
-    <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
-      <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col">
-        <div class="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-850">
-          <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
-            <span>✏️ Επεξεργασία Προϊόντος</span>
-          </h3>
-          <button 
-            (click)="closeEditModal()" 
-            class="text-slate-400 hover:text-slate-100 text-lg font-bold w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-800 transition cursor-pointer"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div class="p-4 sm:p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
-          <div>
-            <label class="block text-xs font-bold text-slate-400 mb-1">Όνομα Προϊόντος</label>
-            <input 
-              type="text" 
-              [(ngModel)]="item.name" 
-              class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm text-slate-100 font-bold focus:border-emerald-500 outline-none"
-            />
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-400 mb-1">Τμήμα / Κατηγορία</label>
-            <select 
-              [ngModel]="item.categoryId || 'cat-pantry'" 
-              (ngModelChange)="onCategoryChange($event)"
-              class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm text-slate-100 font-bold focus:border-emerald-500 outline-none cursor-pointer"
-            >
-              @for (dept of masterDepartments; track dept.id) {
-                <option [value]="dept.id" class="bg-slate-900 text-slate-100 py-2">
-                  {{ dept.icon }} {{ dept.name }}
-                </option>
-              }
-            </select>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-400 mb-1">Barcode</label>
-              <input 
-                type="text" 
-                [(ngModel)]="item.barcode" 
-                class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm text-slate-100 font-mono focus:border-emerald-500 outline-none"
-              />
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-400 mb-1">Μάρκα (Brand)</label>
-              <input 
-                type="text" 
-                [(ngModel)]="item.brand" 
-                class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm text-slate-100 focus:border-emerald-500 outline-none"
-              />
-            </div>
-          </div>
-
-          <!-- Prices Row (Cost vs Wholesale vs Retail) -->
-          <div class="grid grid-cols-3 gap-2 sm:gap-3">
-            <div>
-              <label class="block text-[11px] sm:text-xs font-bold text-slate-400 mb-1">Αγορά (€)</label>
-              <input 
-                type="number" 
-                step="0.01" 
-                [(ngModel)]="item.costPrice" 
-                class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-sm text-slate-300 font-mono focus:border-slate-500 outline-none"
-              />
-            </div>
-            <div>
-              <label class="block text-[11px] sm:text-xs font-bold text-indigo-400 mb-1">Χονδρική (€)</label>
-              <input 
-                type="number" 
-                step="0.01" 
-                placeholder="Καθαρή"
-                [(ngModel)]="item.wholesalePrice" 
-                class="w-full h-11 bg-slate-950 border border-indigo-500/50 rounded-xl px-2.5 text-sm text-indigo-300 font-mono font-bold focus:border-indigo-400 outline-none"
-              />
-            </div>
-            <div>
-              <label class="block text-[11px] sm:text-xs font-bold text-emerald-400 mb-1">Λιανική (€)</label>
-              <input 
-                type="number" 
-                step="0.01" 
-                [(ngModel)]="item.price" 
-                class="w-full h-11 bg-slate-950 border border-emerald-500/50 rounded-xl px-2.5 text-sm text-emerald-300 font-mono font-bold focus:border-emerald-400 outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-400 mb-1">Ημερομηνία Λήξης</label>
-            <input 
-              type="date" 
-              [ngModel]="editingProduct()?.expire" 
-              (ngModelChange)="onExpireDateChange($event)"
-              class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm text-slate-100 font-mono focus:border-emerald-500 outline-none cursor-pointer"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-400 mb-1">Συντελεστής ΦΠΑ</label>
-              <select 
-                [(ngModel)]="item.vatRate" 
-                class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm text-slate-100 font-mono focus:border-emerald-500 outline-none cursor-pointer"
-              >
-                <option [ngValue]="24">24% (Κανονικός)</option>
-                <option [ngValue]="13">13% (Μειωμένος / Τρόφιμα)</option>
-                <option [ngValue]="6">6% (Υπερμειωμένος)</option>
-                <option [ngValue]="0">0% (Χωρίς ΦΠΑ)</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-400 mb-1">Απόθεμα</label>
-              <input 
-                type="number" 
-                [(ngModel)]="item.stockQuantity" 
-                class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm text-slate-100 font-mono focus:border-emerald-500 outline-none"
-              />
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between p-3.5 mt-3 rounded-xl border border-slate-700 bg-slate-950">
-            <div class="space-y-0.5 pr-3">
-              <label for="modal-is-weighted" class="text-xs font-bold text-slate-200 uppercase tracking-wide cursor-pointer">
-                Ζυγιζόμενο Είδος (Κιλό)
-              </label>
-              <p class="text-[11px] text-slate-400">
-                Ανοίγει παράθυρο εισαγωγής βάρους στο ταμείο.
-              </p>
-            </div>
-            <input
-              id="modal-is-weighted"
-              type="checkbox"
-              [checked]="item.isWeighted ?? false"
-              (change)="onWeightedToggle($any($event.target).checked)"
-              class="w-5 h-5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
-            />
-          </div>
-        </div>
-
-        <div class="p-4 border-t border-slate-800 bg-slate-850 flex items-center justify-between">
-          <button 
-            type="button" 
-            (click)="softDeleteProduct(item)"
-            class="h-11 px-3 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 border border-rose-800/60 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-          >
-            <span>🗑️</span>
-            <span>Διαγραφή</span>
-          </button>
-          
-          <div class="flex items-center gap-2 sm:gap-3">
-            <button 
-              type="button" 
-              (click)="closeEditModal()" 
-              class="h-11 px-3.5 sm:px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition cursor-pointer"
-            >
-              Ακύρωση
-            </button>
-            <button 
-              type="button" 
-              (click)="saveProductChanges()" 
-              class="h-11 px-4 sm:px-5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black rounded-xl text-xs transition shadow-lg shadow-emerald-500/20 cursor-pointer"
-            >
-              Αποθήκευση
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  }
 </div>
 
 @if (isEmployeeModalOpen()) {
@@ -695,13 +524,312 @@
 
       <div class="grid grid-cols-2 gap-2">
         <button type="button" routerLink="/pos" (click)="isNavMenuOpen.set(false)" class="p-3 rounded-2xl bg-slate-950 border border-emerald-600/50 text-left text-xs font-black text-emerald-300 cursor-pointer">🛒 Ταμείο (POS)</button>
+        <button type="button" (click)="isNavMenuOpen.set(false); openNewProductModal()" class="p-3 rounded-2xl bg-emerald-600/20 border border-emerald-500/50 text-left text-xs font-black text-emerald-300 cursor-pointer">➕ Νέο Προϊόν</button>
         <button type="button" routerLink="/deliveries" (click)="isNavMenuOpen.set(false)" class="p-3 rounded-2xl bg-slate-950 border border-blue-600/50 text-left text-xs font-black text-blue-300 cursor-pointer">🚚 Παραλαβές</button>
         <button type="button" routerLink="/spoilage" (click)="isNavMenuOpen.set(false)" class="p-3 rounded-2xl bg-slate-950 border border-rose-600/50 text-left text-xs font-black text-rose-300 cursor-pointer">💥 Απώλειες &amp; Φθορές</button>
         <button type="button" routerLink="/labels" (click)="isNavMenuOpen.set(false)" class="p-3 rounded-2xl bg-slate-950 border border-cyan-600/50 text-left text-xs font-black text-cyan-300 cursor-pointer">🏷️ Ετικέτες Ραφιού</button>
         <button type="button" routerLink="/import" (click)="isNavMenuOpen.set(false)" class="p-3 rounded-2xl bg-slate-950 border border-purple-600/50 text-left text-xs font-black text-purple-300 cursor-pointer">📥 Εισαγωγή Excel</button>
         <button type="button" (click)="isNavMenuOpen.set(false); isEmployeeModalOpen.set(true)" class="p-3 rounded-2xl bg-slate-950 border border-slate-700 text-left text-xs font-black text-slate-200 cursor-pointer">👥 Προσωπικό</button>
-        <button type="button" routerLink="/z-report" (click)="isNavMenuOpen.set(false)" class="col-span-2 p-3 rounded-2xl bg-slate-950 border border-amber-600/50 text-left text-xs font-black text-amber-300 cursor-pointer">📊 Κλείσιμο Ημέρας (Ζ)</button>
+        <button type="button" routerLink="/z-report" (click)="isNavMenuOpen.set(false)" class="p-3 rounded-2xl bg-slate-950 border border-amber-600/50 text-left text-xs font-black text-amber-300 cursor-pointer">📊 Κλείσιμο (Ζ)</button>
       </div>
+    </div>
+  </div>
+}
+
+<!-- SINGLE CREATE / EDIT PRODUCT MODAL -->
+@if (editingProduct(); as item) {
+  <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+
+      <!-- Modal Header -->
+      <div class="p-5 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-lg">
+            {{ item.createdAt ? '✏️' : '📦' }}
+          </div>
+          <div>
+            <h3 class="text-sm font-black uppercase tracking-wider text-slate-100">
+              {{ item.createdAt ? 'Επεξεργασία Προϊόντος' : 'Καταχώρηση Νέου Προϊόντος' }}
+            </h3>
+            <p class="text-[11px] font-mono text-slate-400">
+              Σκανάρετε το barcode για αυτόματη αναζήτηση ονομασίας &amp; κατηγορίας
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          (click)="closeEditModal()"
+          class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-5 overflow-y-auto space-y-4 font-mono text-xs">
+
+        <!-- Barcode + Open Food Facts Lookup Row -->
+        <div>
+          <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+            Barcode / EAN *
+          </label>
+          <div class="flex gap-2">
+            <input
+              type="text"
+              [(ngModel)]="item.barcode"
+              (keydown.enter)="$event.preventDefault(); lookupBarcodeForModal(item.barcode)"
+              (blur)="lookupBarcodeForModal(item.barcode)"
+              placeholder="Σκανάρετε ή πληκτρολογήστε barcode (π.χ. 520...)"
+              autofocus
+              class="flex-1 h-11 px-3.5 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl text-sm font-bold text-slate-100 focus:outline-none"
+            />
+            <button
+              type="button"
+              (click)="lookupBarcodeForModal(item.barcode)"
+              [disabled]="isLookingUpBarcode() || !item.barcode"
+              class="h-11 px-4 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 hover:border-emerald-500/50 text-emerald-400 font-bold rounded-xl transition flex items-center gap-2 cursor-pointer shrink-0"
+            >
+              @if (isLookingUpBarcode()) {
+                <span>⏳ Αναζήτηση...</span>
+              } @else {
+                <span>🔍 Αναζήτηση EU</span>
+              }
+            </button>
+          </div>
+        </div>
+
+        <!-- Product Name & Brand -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Όνομα Προϊόντος *
+            </label>
+            <input
+              type="text"
+              [(ngModel)]="item.name"
+              placeholder="π.χ. Φέτα Δωδώνη ΠΟΠ 400g"
+              class="w-full h-11 px-3.5 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl text-sm font-bold text-slate-100 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Μάρκα (Brand)
+            </label>
+            <input
+              type="text"
+              [(ngModel)]="item.brand"
+              placeholder="π.χ. Δωδώνη"
+              class="w-full h-11 px-3.5 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl text-sm text-slate-100 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <!-- Department & VAT -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Κατηγορία / Τμήμα
+            </label>
+            <select
+              [ngModel]="item.categoryId || 'cat-pantry'"
+              (ngModelChange)="onCategoryChange($event)"
+              class="w-full h-11 px-3 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl text-slate-100 font-bold focus:outline-none cursor-pointer"
+            >
+              @for (dept of masterDepartments; track dept.id) {
+                <option [value]="dept.id">{{ dept.icon }} {{ dept.name }}</option>
+              }
+            </select>
+          </div>
+
+          <!-- VAT Rate Selector (Mainland + Aegean Island Reduced Rates) -->
+<div>
+  <label class="block text-xs font-semibold text-slate-600 mb-1">
+    Συντελεστής Φ.Π.Α. (%)
+  </label>
+  <select
+    [(ngModel)]="editingProduct()!.vatRate"
+    name="vatRate"
+    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+  >
+    <optgroup label="Κανονικοί Συντελεστές (Ηπειρωτική Ελλάδα)">
+      <option [ngValue]="24">24% — Κανονικός (Ποτά, Αναψυκτικά, Καθαριστικά)</option>
+      <option [ngValue]="13">13% — Μειωμένος (Τρόφιμα, Γαλακτοκομικά)</option>
+      <option [ngValue]="6">6% — Υπερμειωμένος (Βιβλία, Φάρμακα, Βασικά Είδη)</option>
+      <option [ngValue]="0">0% — Απαλλαγή Φ.Π.Α.</option>
+    </optgroup>
+    <optgroup label="Μειωμένοι Συντελεστές Νήσων (-30%)">
+      <option [ngValue]="17">17% — Νήσων (Αντί 24%)</option>
+      <option [ngValue]="9">9% — Νήσων (Αντί 13%)</option>
+      <option [ngValue]="4">4% — Νήσων (Αντί 6%)</option>
+    </optgroup>
+  </select>
+</div>
+
+<!-- Island VAT Exemption Toggle -->
+<div class="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+  <label class="flex items-start gap-2.5 cursor-pointer select-none">
+    <input
+      type="checkbox"
+      [(ngModel)]="editingProduct()!.excludeFromIslandVat"
+      name="excludeFromIslandVat"
+      class="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+    />
+    <div class="text-xs leading-snug">
+      <span class="font-semibold text-slate-800">
+        Εξαίρεση από μειωμένο Φ.Π.Α. νήσων
+      </span>
+      <p class="text-slate-500 mt-0.5">
+        @if (editingProduct()!.excludeFromIslandVat) {
+          Διατηρεί πάντα το {{ editingProduct()!.vatRate }}% (π.χ. καπνικά ή εξαιρούμενα είδη) ακόμα και σε νησιωτικό κατάστημα ή πελάτη.
+        } @else {
+          Σε νησιωτικό καθεστώς ή B2B πελάτη νήσου εφαρμόζεται αυτόματα
+          <strong class="text-slate-700">
+            {{ getPreviewIslandVat(editingProduct()!.vatRate, false) }}%
+          </strong>.
+        }
+      </p>
+    </div>
+  </label>
+</div>
+        </div>
+
+        <!-- Prices Row: Αγορά (€) / Χονδρική (€) / Λιανική (€) -->
+        <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Αγορά (€)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              [(ngModel)]="item.costPrice"
+              class="w-full h-11 px-3 bg-slate-950 border border-slate-700 focus:border-slate-500 rounded-xl text-sm text-slate-300 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-indigo-400 uppercase mb-1.5">
+              Χονδρική (€)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              [(ngModel)]="item.wholesalePrice"
+              placeholder="Καθαρή"
+              class="w-full h-11 px-3 bg-slate-950 border border-indigo-500/50 focus:border-indigo-400 rounded-xl text-sm font-bold text-indigo-300 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-emerald-400 uppercase mb-1.5">
+              Λιανική (€) *
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              [(ngModel)]="item.price"
+              class="w-full h-11 px-3 bg-slate-950 border border-emerald-500/50 focus:border-emerald-400 rounded-xl text-sm font-black text-emerald-400 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <!-- Stock, Expiry Date & Shelf Location -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Απόθεμα
+            </label>
+            <input
+              type="number"
+              step="0.001"
+              [(ngModel)]="item.stockQuantity"
+              class="w-full h-11 px-3 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl text-sm text-slate-100 font-bold focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Ημ. Λήξης
+            </label>
+            <input
+              type="date"
+              [ngModel]="item.expire"
+              (ngModelChange)="onExpireDateChange($event)"
+              class="w-full h-11 px-3 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl text-slate-200 focus:outline-none cursor-pointer"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">
+              Θέση / Ράφι
+            </label>
+            <input
+              type="text"
+              [(ngModel)]="item.shelfLocation"
+              placeholder="π.χ. A2"
+              class="w-full h-11 px-3 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl text-slate-200 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <!-- Weighted Toggle -->
+        <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-700 bg-slate-950">
+          <div class="space-y-0.5 pr-3">
+            <label for="modal-is-weighted" class="text-xs font-bold text-slate-200 uppercase tracking-wide cursor-pointer">
+              Ζυγιζόμενο Είδος (Κιλό)
+            </label>
+            <p class="text-[11px] text-slate-400">
+              Ανοίγει παράθυρο εισαγωγής βάρους στο ταμείο.
+            </p>
+          </div>
+          <input
+            id="modal-is-weighted"
+            type="checkbox"
+            [checked]="item.isWeighted ?? false"
+            (change)="onWeightedToggle($any($event.target).checked)"
+            class="w-5 h-5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
+          />
+        </div>
+
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="p-4 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between gap-3">
+        @if (item.createdAt) {
+          <button
+            type="button"
+            (click)="softDeleteProduct(item)"
+            class="h-10 px-4 bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/60 text-rose-400 font-bold text-xs rounded-xl cursor-pointer flex items-center gap-1.5"
+          >
+            <span>🗑️</span>
+            <span>Διαγραφή</span>
+          </button>
+        } @else {
+          <div></div>
+        }
+
+        <div class="flex items-center gap-2.5">
+          <button
+            type="button"
+            (click)="closeEditModal()"
+            class="h-10 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl cursor-pointer"
+          >
+            Ακύρωση
+          </button>
+          <button
+            type="button"
+            (click)="saveProductChanges()"
+            class="h-10 px-6 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-950/50 cursor-pointer"
+          >
+            ✔ Αποθήκευση
+          </button>
+        </div>
+      </div>
+
     </div>
   </div>
 }

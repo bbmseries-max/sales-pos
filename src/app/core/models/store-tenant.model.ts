@@ -8,6 +8,7 @@ export interface StoreTenant {
   address: string;
   phone?: string;
   mydataIssuerAfm?: string;
+  isIslandVatRegime?: boolean;
   hardwareSettings?: StoreHardwareSettings;
   [key: string]: any;
   currency: string;
