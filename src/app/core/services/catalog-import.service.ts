@@ -121,39 +121,49 @@ export class CatalogImportService {
     const cleanText = rawText.replace(/^\uFEFF/, '').trim();
     if (!cleanText) return [];
 
-    const lines = cleanText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+    // Reject binary .xlsx/.xls ZIP payloads with a clear message instead of garbled parsing
+    if (cleanText.startsWith('PK\x03\x04')) {
+      return [
+        {
+          barcode: '',
+          name: 'Αρχείο Excel (.xlsx) — Αποθηκεύστε το ως CSV (UTF-8 ή Windows-1253)',
+          price: 0,
+          vatRate: 24,
+          stockQuantity: 0,
+          isValid: false,
+          validationError: 'Το αρχείο είναι .xlsx. Κάντε "Αποθήκευση ως -> CSV" στο Excel.'
+        }
+      ];
+    }
+
+    const lines = cleanText
+      .split(/\r?\n/)
+      .map(l => this.unwrapExcelOuterQuotes(l.trim()))
+      .filter(l => l.length > 0);
+
     if (lines.length === 0) return [];
 
-    // Auto-detect delimiter
-    const firstLine = lines[0];
-    let delimiter = ';';
-    const semicolonCount = (firstLine.match(/;/g) || []).length;
-    const commaCount = (firstLine.match(/,/g) || []).length;
-    const tabCount = (firstLine.match(/\t/g) || []).length;
-    const pipeCount = (firstLine.match(/\|/g) || []).length;
+    const delimiter = this.detectDelimiter(lines.slice(0, 5));
 
-    if (tabCount > semicolonCount && tabCount > commaCount) delimiter = '\t';
-    else if (pipeCount > semicolonCount && pipeCount > commaCount) delimiter = '|';
-    else if (commaCount > semicolonCount) delimiter = ',';
-
-    // Strip Greek tonos accents before checking headers so "Όνομα" / "Τιμή" / "Κωδικός" match reliably
     const stripAccents = (s: string) =>
       s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-    const normalizedFirstLine = stripAccents(firstLine);
-    const hasHeader = /barcode|ean|sku|κωδικ|name|ονομα|περιγραφ|τιμη|price|retail|category|κατηγορ/.test(
-      normalizedFirstLine
-    );
+    const firstCols = this.parseLine(lines[0], delimiter);
+    const normalizedFirstLine = stripAccents(lines[0]);
+    const hasHeader =
+      firstCols.length > 1 &&
+      /barcode|ean|sku|κωδικ|name|ονομα|περιγραφ|τιμη|price|retail|category|κατηγορ/.test(
+        normalizedFirstLine
+      );
 
     let colIndex: HeaderIndices;
     let dataLines: string[];
 
-   if (hasHeader) {
-      const headers = this.parseLine(firstLine, delimiter).map(h => stripAccents(h.trim()));
+    if (hasHeader) {
+      const headers = firstCols.map(h => stripAccents(h.trim()));
       colIndex = this.mapHeaderIndices(headers);
       dataLines = lines.slice(1);
     } else {
-      // Positional defaults matching the 11-column template when headers are omitted
       colIndex = {
         barcode: 0,
         sku: -1,
@@ -207,7 +217,8 @@ export class CatalogImportService {
         : Number((price * 0.7).toFixed(2));
 
       const stockQuantity = this.parseNumberSafe(this.getCol(cols, colIndex.stock), 10);
-      const expire = this.parseExpiryCell(this.getCol(cols, colIndex.expiry));      const shelfLocation = this.getCol(cols, colIndex.shelf).trim();
+      const expire = this.parseExpiryCell(this.getCol(cols, colIndex.expiry));
+      const shelfLocation = this.getCol(cols, colIndex.shelf).trim();
       const rawWeighted = this.getCol(cols, colIndex.weighted).trim().toLowerCase();
       const isWeighted =
         rawWeighted === '1' ||
@@ -247,6 +258,66 @@ export class CatalogImportService {
     }
 
     return parsedRows;
+  }
+
+  private detectDelimiter(sampleLines: string[]): string {
+    const candidates = [';', ',', '\t', '|'];
+    const scores: Record<string, number> = { ';': 0, ',': 0, '\t': 0, '|': 0 };
+
+    for (const line of sampleLines) {
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (!inQuotes && scores[ch] !== undefined) {
+          scores[ch]++;
+        }
+      }
+    }
+
+    let best = ';';
+    let bestScore = -1;
+    for (const c of candidates) {
+      if (scores[c] > bestScore) {
+        bestScore = scores[c];
+        best = c;
+      }
+    }
+    return bestScore > 0 ? best : ';';
+  }
+
+  /**
+   * Unwraps lines where Excel wrapped the entire CSV row in outer double quotes:
+   * e.g. `"5206677889900,SKU-013,Σακούλα,...,""0,09"",""0,03"",24..."`
+   */
+  private unwrapExcelOuterQuotes(line: string): string {
+    if (line.length < 2 || !line.startsWith('"') || !line.endsWith('"')) {
+      return line;
+    }
+
+    // Check if the opening quote at index 0 closes ONLY at the final character
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          i++; // skip escaped ""
+        } else {
+          inQuotes = !inQuotes;
+          // If quotes closed before the very last character, this is a normal multi-column row
+          if (!inQuotes && i < line.length - 1) {
+            return line;
+          }
+        }
+      }
+    }
+
+    // Entire line was wrapped in one outer quote pair -> unwrap and unescape "" -> "
+    return line.slice(1, -1).replace(/""/g, '"');
   }
 
   public async commitImport(
@@ -374,14 +445,44 @@ export class CatalogImportService {
   }
 
   private mapHeaderIndices(headers: string[]): HeaderIndices {
+    // If the header failed to split into multiple columns, return -1 for all fields
+    if (headers.length <= 1) {
+      return {
+        barcode: -1,
+        sku: -1,
+        name: -1,
+        category: -1,
+        price: -1,
+        wholesale: -1,
+        cost: -1,
+        vat: -1,
+        stock: -1,
+        expiry: -1,
+        shelf: -1,
+        weighted: -1
+      };
+    }
+
     const cleaned = headers.map(h => h.replace(/[^a-zα-ω0-9]/g, ''));
+    const claimed = new Set<number>();
 
     const findIdx = (aliases: string[]): number => {
-      // 1. Exact normalized match first (prevents 'costprice' matching 'price')
-      const exact = cleaned.findIndex(h => aliases.includes(h));
-      if (exact >= 0) return exact;
-      // 2. Substring fallback
-      return cleaned.findIndex(h => aliases.some(a => a.length >= 4 && h.includes(a)));
+      const exact = cleaned.findIndex((h, idx) => !claimed.has(idx) && aliases.includes(h));
+      if (exact >= 0) {
+        claimed.add(exact);
+        return exact;
+      }
+      const partial = cleaned.findIndex(
+        (h, idx) =>
+          !claimed.has(idx) &&
+          h.length <= 28 &&
+          aliases.some(a => a.length >= 4 && h.includes(a))
+      );
+      if (partial >= 0) {
+        claimed.add(partial);
+        return partial;
+      }
+      return -1;
     };
 
     return {
