@@ -179,7 +179,7 @@ export class CashierShiftService {
     if (cashier && isUnlocked && cashier.storeId === activeStore) {
       this.currentCashier.set(cashier);
       this.isLocked.set(false);
-      await this.ensureActiveShiftForCashier(cashier);
+      await this.resumeOpenShiftIfExists(cashier);
       return;
     }
     this.lockTerminal();
@@ -252,14 +252,18 @@ export class CashierShiftService {
     const isAdminPinMatch = Boolean(activeShop.adminPinHash && inputHash === activeShop.adminPinHash);
 
     if (isAdminPinMatch) {
-      cashier = {
-        id: `CASH-${activeShopCode.toUpperCase()}-ADMIN`,
-        name: `Υπεύθυνος (${activeShop.name})`,
-        pin: cleanPin,
-        role: 'ADMIN',
-        storeId: activeShopCode,
-        isActive: true
-      };
+      const adminId = `CASH-${activeShopCode.toUpperCase()}-ADMIN`;
+      const existingAdmin = this.allCashiers().find(c => c.id === adminId || c.role === 'ADMIN');
+      cashier = existingAdmin
+        ? { ...existingAdmin, pin: cleanPin, isActive: true }
+        : {
+            id: adminId,
+            name: (activeShop as any).clientName || `Υπεύθυνος (${activeShop.name})`,
+            pin: cleanPin,
+            role: 'ADMIN',
+            storeId: activeShopCode,
+            isActive: true
+          };
       await marketDb.cashiers.put(cashier);
       await this.loadAllCashiers();
     }
@@ -296,12 +300,30 @@ export class CashierShiftService {
     return res.success;
   }
 
+  public async resumeOpenShiftIfExists(cashier: Cashier): Promise<CashierShift | null> {
+    const activeShopCode = this.tenantConfig.activeShop()?.code || cashier.storeId || 'mar-market';
+    const existingShift = await marketDb.shifts
+      .where('cashierId').equals(cashier.id)
+      .and(s => s.status === 'OPEN' && s.storeId === activeShopCode)
+      .first();
+
+    this.currentShift.set(existingShift || null);
+    return existingShift || null;
+  }
+
   public async setAuthenticatedCashier(cashier: Cashier, floatAmount?: number): Promise<void> {
     this.currentCashier.set(cashier);
     this.isLocked.set(false);
     sessionStorage.setItem('pos_is_locked', 'false');
     sessionStorage.setItem('active_cashier_data', JSON.stringify(cashier));
-    await this.ensureActiveShiftForCashier(cashier, floatAmount);
+
+    if (typeof floatAmount === 'number') {
+      // Explicit shift start (e.g., from PosNewShiftModalComponent) -> open or update shift immediately
+      await this.ensureActiveShiftForCashier(cashier, floatAmount);
+    } else {
+      // Normal unlock -> resume existing OPEN shift if present; otherwise terminalState becomes 'SHIFT_REQUIRED'
+      await this.resumeOpenShiftIfExists(cashier);
+    }
   }
 
   public lockScreen(): void {
@@ -405,8 +427,40 @@ export class CashierShiftService {
 
     const sales = freshShift.sales || { cash: 0, card: 0, split: 0, debit: 0, totalSales: 0, transactionCount: 0 };
     const gross = Number(sales.totalSales) || 0;
-    const net = parseFloat((gross / 1.13).toFixed(2));
-    const tax = parseFloat((gross - net).toFixed(2));
+    const allTx = await marketDb.transactions.toArray();
+    const liveAudit = aggregateShiftTransactions(
+      freshShift,
+      allTx,
+      freshShift.cashierName || 'Ταμίας',
+      'ADMIN'
+    );
+    const net = Number(liveAudit.netSales.toFixed(2));
+    const tax = Number(liveAudit.vatTotal.toFixed(2));
+
+    // Build per-rate VAT breakdown (supports 24%, 17%, 13%, 9%, 6%, 4%, 0%)
+    const vatAnalysis: Record<string, { rate: number; net: number; vat: number; gross: number }> = {};
+    const rawBreakdown = (liveAudit as any).vatBreakdown || (liveAudit as any).vatBuckets;
+
+    if (rawBreakdown && typeof rawBreakdown === 'object') {
+      for (const [rateKey, bucket] of Object.entries(rawBreakdown as Record<string, any>)) {
+        const rateNum = Number(String(rateKey).replace('%', '')) || 0;
+        const bNet = Number(bucket?.net || 0);
+        const bVat = Number(bucket?.vat || 0);
+        const bGross = Number(bucket?.gross ?? (bNet + bVat));
+        if (bGross !== 0 || bNet !== 0 || bVat !== 0) {
+          vatAnalysis[`${rateNum}%`] = {
+            rate: rateNum,
+            net: Number(bNet.toFixed(2)),
+            vat: Number(bVat.toFixed(2)),
+            gross: Number(bGross.toFixed(2))
+          };
+        }
+      }
+    }
+
+    if (Object.keys(vatAnalysis).length === 0) {
+      vatAnalysis['13%'] = { rate: 13, net, vat: tax, gross };
+    }
 
     return {
       id: `Z-${Date.now().toString(36).toUpperCase()}`,
@@ -416,9 +470,9 @@ export class CashierShiftService {
       closedAt: endTime,
       cashierName: freshShift.cashierName || 'Ταμίας',
       registerId: freshShift.registerId || 'POS-01',
-      transactionCount: sales.transactionCount || 0,
-      refundCount: 0,
-      refundTotal: 0,
+      transactionCount: liveAudit.transactionCount ?? (sales.transactionCount || 0),
+      refundCount: Number((liveAudit as any).refundCount || 0),
+      refundTotal: Number((liveAudit as any).refundTotal || 0),
       grossTurnover: gross,
       netTurnover: net,
       totalTax: tax,
@@ -432,7 +486,7 @@ export class CashierShiftService {
       expectedDrawerCash: expected,
       actualCountedCash: counted,
       variance,
-      vatAnalysis: { '13%': { rate: 13, net, vat: tax, gross } },
+      vatAnalysis,
       status: 'CLOSED'
     };
   }

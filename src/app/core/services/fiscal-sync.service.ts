@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject, signal, OnDestroy } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { firstValueFrom, timeout } from 'rxjs';
 import { FiscalTransaction, FiscalMode } from '../models/fiscal.model';
@@ -14,27 +14,122 @@ export interface LocalFhmResponse {
   error?: string;
 }
 
+/**
+ * Maps Greek VAT percentages (Mainland 24/13/6% & Island 17/9/4% & 0%)
+ * to official AADE myDATA / ΦΗΜ Bridge vatCategory codes (1..7).
+ */
+export function resolveAadeVatCategory(rate: number): number {
+  const r = Number(rate) || 0;
+  if (r === 24) return 1;
+  if (r === 13) return 2;
+  if (r === 6) return 3;
+  if (r === 17) return 4;
+  if (r === 9) return 5;
+  if (r === 4) return 6;
+  return 7; // 0% / Exempt
+}
+
 @Injectable({
   providedIn: 'root',
 })
-export class FiscalSyncService {
+export class FiscalSyncService implements OnDestroy {
   private http = inject(HttpClient);
   private tenantConfig = inject(TenantConfigService);
 
   public isOnline = signal<boolean>(navigator.onLine);
   public pendingCount = signal<number>(0);
   public isFlushing = signal<boolean>(false);
+
+  private retryTimerId: ReturnType<typeof setInterval> | null = null;
+  private readonly onOnlineHandler = () => {
+    this.isOnline.set(true);
+    this.flushQueue();
+  };
+  private readonly onOfflineHandler = () => {
+    this.isOnline.set(false);
+  };
+
   constructor() {
     this.refreshPendingCount();
 
-    window.addEventListener('online', () => {
-      this.isOnline.set(true);
-      this.flushQueue();
+    window.addEventListener('online', this.onOnlineHandler);
+    window.addEventListener('offline', this.onOfflineHandler);
+
+    // Retry local ΦΗΜ / offline queue every 30s if items are pending
+    this.retryTimerId = setInterval(() => {
+      if (this.pendingCount() > 0 && !this.isFlushing()) {
+        this.flushQueue();
+      }
+    }, 30_000);
+  }
+
+  public ngOnDestroy(): void {
+    window.removeEventListener('online', this.onOnlineHandler);
+    window.removeEventListener('offline', this.onOfflineHandler);
+    if (this.retryTimerId) {
+      clearInterval(this.retryTimerId);
+    }
+  }
+
+  /**
+   * Enriches a FiscalTransaction with AADE vatCategory codes (1..7) and
+   * normalized split payment / island VAT metadata for the local ΦΗΜ Bridge.
+   */
+  private buildBridgePayload(record: FiscalTransaction): Record<string, any> {
+    const activeShop = this.tenantConfig.activeShop() as Record<string, any> | null | undefined;
+    const isIsland = Boolean(
+      (record as any).isIslandVatApplied ?? activeShop?.['isIslandVatRegime']
+    );
+
+    const normalizedItems = (record.items || []).map((item: any) => {
+      const rate = Number(item.vatRate ?? item.vat ?? 24);
+      return {
+        ...item,
+        vatRate: rate,
+        vatCategory: resolveAadeVatCategory(rate),
+      };
     });
 
-    window.addEventListener('offline', () => {
-      this.isOnline.set(false);
+    const normalizedVatAmounts = ((record as any).vatAmounts || []).map((bucket: any) => {
+      const rate = Number(bucket.rate ?? 24);
+      return {
+        ...bucket,
+        rate,
+        vatCategory: resolveAadeVatCategory(rate),
+      };
     });
+
+    const grandTotal = Number((record as any).totalGross ?? (record as any).grandTotal ?? 0);
+    const payRaw = String((record as any).paymentMethod || 'CASH').toUpperCase();
+    const isMixed = payRaw === 'MIXED' || payRaw === 'SPLIT';
+
+    const splitCash = Number(
+      (record as any).splitDetails?.cash ??
+        (record as any).splitCash ??
+        (record as any).cashTendered ??
+        0
+    );
+    const splitCard = Number(
+      (record as any).splitDetails?.card ??
+        (record as any).splitCard ??
+        (isMixed ? Math.max(0, Number((grandTotal - splitCash).toFixed(2))) : 0)
+    );
+
+    return {
+      ...record,
+      storeCode: activeShop?.['code'] || (record as any).storeId || '',
+      storeAfm: activeShop?.['afm'] || '',
+      isIslandVatApplied: isIsland,
+      items: normalizedItems,
+      vatAmounts: normalizedVatAmounts,
+      ...(isMixed
+        ? {
+            splitCash,
+            splitCard,
+            splitDetails: { cash: splitCash, card: splitCard },
+          }
+        : {}),
+    };
   }
 
   /**
@@ -52,6 +147,12 @@ export class FiscalSyncService {
       status: 'pending_fiscal',
       retryCount: 0,
     };
+
+    // Case 0: Non-fiscal mode -> complete immediately without calling myDATA or ΦΗΜ
+    if (mode === 'NONE') {
+      record.status = 'completed';
+      return record;
+    }
 
     // Case A: Hardware ΦΗΜ (Works directly over local LAN/USB without internet)
     if (mode === 'FHM') {
@@ -94,7 +195,6 @@ export class FiscalSyncService {
         return record;
       }
     } else {
-      // Offline fallback: store locally for batch sync upon reconnection
       await this.enqueue(record);
       return record;
     }
@@ -145,8 +245,10 @@ export class FiscalSyncService {
     record: FiscalTransaction,
     format: 'json' | 'form' = 'json'
   ): Promise<LocalFhmResponse> {
+    const bridgePayload = this.buildBridgePayload(record);
+
     if (format === 'form') {
-      const body = new HttpParams().set('payload', JSON.stringify(record));
+      const body = new HttpParams().set('payload', JSON.stringify(bridgePayload));
       const headers = new HttpHeaders({
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
       });
@@ -162,7 +264,7 @@ export class FiscalSyncService {
     }
 
     const res = await firstValueFrom(
-      this.http.post<LocalFhmResponse>(endpoint, record).pipe(timeout(30000))
+      this.http.post<LocalFhmResponse>(endpoint, bridgePayload).pipe(timeout(30000))
     );
     if (res?.success === false) {
       throw new Error(res.error || 'Ο ΦΗΜ απέρριψε τη σήμανση');
@@ -173,11 +275,12 @@ export class FiscalSyncService {
   private async dispatchToProvider(
     record: FiscalTransaction
   ): Promise<{ mark: string; uid: string; qrUrl: string }> {
+    const bridgePayload = this.buildBridgePayload(record);
     return firstValueFrom(
       this.http
         .post<{ mark: string; uid: string; qrUrl: string }>(
           '/api/fiscal/issue-receipt',
-          record
+          bridgePayload
         )
         .pipe(timeout(8000))
     );
@@ -191,7 +294,8 @@ export class FiscalSyncService {
     const db = this.getDb();
     if (!db?.fiscalQueue) return;
     const count = await db.fiscalQueue
-      .where({ status: 'pending_fiscal' })
+      .where('status')
+      .anyOf(['pending_fiscal', 'failed'])
       .count();
     this.pendingCount.set(count);
   }
@@ -242,7 +346,8 @@ export class FiscalSyncService {
             item.qrUrl = fhmRes.qrUrl ?? '';
             if (fhmRes.mark) item.mark = fhmRes.mark;
             if (fhmRes.uid) item.uid = fhmRes.uid;
-          } else {
+          } else if (item.fiscalMode === 'PROVIDER') {
+            if (!this.isOnline()) continue;
             const providerRes = await this.dispatchToProvider(item);
             item.status = 'completed';
             item.mark = providerRes.mark;

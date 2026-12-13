@@ -368,9 +368,9 @@ export class MarketCatalogService {
     }
   }
 
-  /**
+ /**
    * Single source of truth for mapping Greek/English category labels or product names
-   * to SUPERMARKET_DEPARTMENTS IDs and standard Greek VAT rates (24, 13, 6, 0).
+   * to SUPERMARKET_DEPARTMENTS IDs and standard Greek VAT rates (24, 17, 13, 9, 6, 4, 0).
    */
   public inferDepartmentAndVat(
     categoryOrText: string,
@@ -378,6 +378,8 @@ export class MarketCatalogService {
   ): { categoryId: string; categoryName: string; vatRate: number } {
     const clean = (categoryOrText || '').trim();
     const lower = clean.toLowerCase();
+    const hasExplicitVat =
+      explicitVat !== undefined && explicitVat !== null && Number.isFinite(explicitVat);
 
     // 1. Exact ID match
     const byId = this.departments.find(d => String(d.id).toLowerCase() === lower);
@@ -390,16 +392,21 @@ export class MarketCatalogService {
       return {
         categoryId: String(byId.id),
         categoryName: byId.name,
-        vatRate: explicitVat !== undefined && explicitVat !== null && !isNaN(explicitVat) ? explicitVat : defaultVat
+        vatRate: hasExplicitVat ? Number(explicitVat) : defaultVat
       };
     }
 
-    // 2. Unified Greek + English keyword rules
+    // 2. Unified Greek + English keyword rules (specific rules first)
     const rules: { match: RegExp; catId: string; vatRate: number }[] = [
       {
         match: /τσιγάρ|καπν|καπνος|πουρο|τσιγαριλ|καρελια|marlboro|karelia|winston|camel|heets|terea|glo|neo|vape|iqos|tobacco|cigar|cigarette|rolling paper|χαρτακια|φιλτρακια|αναπτηρ|ψιλικ/i,
         catId: 'cat-tobacco',
         vatRate: 0
+      },
+      {
+        match: /βιβλ|εφημεριδ|περιοδικ|τυπος|book|magazine|newspaper|press/i,
+        catId: 'cat-pantry',
+        vatRate: 6
       },
       {
         match: /γαλακτοκομ|γάλα|τυρί|φέτα|γιαούρτι|βούτυρο|αλλαντικ|ζαμπον|αυγά|dairy|milk|cheese|feta|yogurt/i,
@@ -412,12 +419,17 @@ export class MarketCatalogService {
         vatRate: 13
       },
       {
+        match: /νερό|εμφιαλωμ|water/i,
+        catId: 'cat-drinks',
+        vatRate: 13
+      },
+      {
         match: /αρτοποι|ψωμί|bread|μπισκότ|σνακ|σοκολάτ|κρουασάν|chips|snack|chocolate|biscuit|bakery/i,
         catId: 'cat-bakery',
         vatRate: 24
       },
       {
-        match: /αναψυκτικ|cola|νερό|χυμός|soda|water|juice|μπύρα|κρασί|beer|wine|ποτό|drink|beverage|καφε/i,
+        match: /αναψυκτικ|cola|χυμός|soda|juice|μπύρα|κρασί|beer|wine|ποτό|drink|beverage|καφε/i,
         catId: 'cat-drinks',
         vatRate: 24
       },
@@ -440,24 +452,18 @@ export class MarketCatalogService {
 
     for (const rule of rules) {
       if (rule.match.test(lower)) {
-        const vat =
-          explicitVat !== undefined && explicitVat !== null && !isNaN(explicitVat)
-            ? explicitVat
-            : rule.vatRate;
         return {
           categoryId: rule.catId,
           categoryName: this.getCategoryName(rule.catId),
-          vatRate: vat
+          vatRate: hasExplicitVat ? Number(explicitVat) : rule.vatRate
         };
       }
     }
 
-    const fallbackVat =
-      explicitVat !== undefined && explicitVat !== null && !isNaN(explicitVat) ? explicitVat : 13;
     return {
       categoryId: 'cat-pantry',
       categoryName: this.getCategoryName('cat-pantry'),
-      vatRate: fallbackVat
+      vatRate: hasExplicitVat ? Number(explicitVat) : 13
     };
   }
 

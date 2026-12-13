@@ -9,7 +9,12 @@ export interface ReceiptPrintData {
   storeAddress?: string;
   receiptNumber: string;
   date: string;
-  paymentMethod?: 'CASH' | 'CARD_EFTPOS' | 'MIXED';
+  paymentMethod?: 'CASH' | 'CARD_EFTPOS' | 'MIXED' | 'Split' | 'Cash' | 'Card';
+  cashTendered?: number;
+  changeDue?: number;
+  splitCash?: number;
+  splitCard?: number;
+  splitDetails?: { cash: number; card: number };
   authCode?: string;
   terminalRrn?: string;
   items: Array<{ name: string; qty: number; price: number; vatRate?: number }>;
@@ -75,6 +80,34 @@ export class EscPosPrinterService {
     const totalStr = `${receipt.total.toFixed(2)} EUR`;
     const totalSpaces = 32 - ('TOTAL:'.length + totalStr.length);
     body += `TOTAL:${' '.repeat(Math.max(1, totalSpaces))}${totalStr}\n`;
+
+    const payRaw = String(receipt.paymentMethod || 'CASH').toUpperCase();
+    const isMixed = payRaw === 'MIXED' || payRaw === 'SPLIT';
+
+    if (isMixed) {
+      const cashPart = Number(
+        receipt.splitDetails?.cash ?? receipt.splitCash ?? receipt.cashTendered ?? 0
+      );
+      const cardPart = Number(
+        receipt.splitDetails?.card ??
+          receipt.splitCard ??
+          Math.max(0, Number((receipt.total - cashPart).toFixed(2)))
+      );
+
+      const cashStr = `${cashPart.toFixed(2)} EUR`;
+      const cardStr = `${cardPart.toFixed(2)} EUR`;
+      body += `  Metrhta:${' '.repeat(Math.max(1, 32 - 10 - cashStr.length))}${cashStr}\n`;
+      body += `  Karta:${' '.repeat(Math.max(1, 32 - 8 - cardStr.length))}${cardStr}\n`;
+    } else if (payRaw === 'CASH' && receipt.cashTendered && receipt.cashTendered > 0) {
+      const tenderedStr = `${Number(receipt.cashTendered).toFixed(2)} EUR`;
+      body += `Metrhta:${' '.repeat(Math.max(1, 32 - 8 - tenderedStr.length))}${tenderedStr}\n`;
+    }
+
+    if (receipt.changeDue && Number(receipt.changeDue) > 0) {
+      const changeStr = `${Number(receipt.changeDue).toFixed(2)} EUR`;
+      body += `Resta:${' '.repeat(Math.max(1, 32 - 6 - changeStr.length))}${changeStr}\n`;
+    }
+
     body += '================================\n';
 
     // Card Authorization details (A.1155)
@@ -112,8 +145,9 @@ export class EscPosPrinterService {
     body += 'Thank you for your visit!\n';
     body += CMD_PAPER_CUT;
 
-    // Only kick cash drawer for cash or mixed payments
-    if (!receipt.paymentMethod || receipt.paymentMethod !== 'CARD_EFTPOS') {
+    const isCardOnly =
+      payRaw === 'CARD_EFTPOS' || payRaw === 'CARD' || payRaw === 'DEBIT';
+    if (!isCardOnly) {
       body += CMD_DRAWER_KICK;
     }
 

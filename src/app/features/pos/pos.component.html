@@ -698,10 +698,12 @@
 
 <!-- 2. START NEW SHIFT MODAL (Only when unlocked and specifically requested) -->
 <app-pos-new-shift-modal
-  [isOpen]="showNewShiftModal()"
+  [isOpen]="showNewShiftModal() || shiftService.terminalState() === 'SHIFT_REQUIRED'"
   [cashiers]="shiftService.allCashiers()"
+  [preselectedCashierId]="shiftService.currentCashier()?.id || ''"
+  [defaultFloat]="tenantConfig.activeShop()?.defaultFloat ?? 50"
   [errorMessage]="nextShiftError()"
-  (startShift)="handleStartShiftModalSubmit($event)"
+  (startShift)="confirmStartNewShift($event)"
   (lockTerminal)="showNewShiftModal.set(false); shiftService.lockTerminal()"
   (close)="showNewShiftModal.set(false)"
 />

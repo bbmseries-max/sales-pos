@@ -1,4 +1,4 @@
-import { Component, input, output, signal, computed, effect } from '@angular/core';
+import { Component, input, output, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CashierShift } from '../../../core/models/market.models';
@@ -37,6 +37,18 @@ import { CashierShift } from '../../../core/models/market.models';
               <span>Πωλήσεις Καρτών (POS):</span>
               <span class="text-sky-400 font-bold">€{{ (s.sales.card || 0).toFixed(2) }}</span>
             </div>
+            @if ((s.cashInTotal || 0) > 0) {
+              <div class="flex justify-between text-slate-400">
+                <span>Εισαγωγές Μετρητών (+):</span>
+                <span class="text-emerald-400 font-bold">+€{{ (s.cashInTotal || 0).toFixed(2) }}</span>
+              </div>
+            }
+            @if ((s.cashOutTotal || 0) > 0) {
+              <div class="flex justify-between text-slate-400">
+                <span>Αναλήψεις / Drops (-):</span>
+                <span class="text-amber-400 font-bold">-€{{ (s.cashOutTotal || 0).toFixed(2) }}</span>
+              </div>
+            }
             <div class="flex justify-between text-slate-100 pt-2 border-t border-slate-800 text-sm font-bold">
               <span>Αναμενόμενα Μετρητά:</span>
               <span class="text-emerald-400">€{{ expectedCash().toFixed(2) }}</span>
@@ -75,8 +87,9 @@ import { CashierShift } from '../../../core/models/market.models';
             </button>
             <button 
               type="button" 
+              [disabled]="isSubmitting()"
               (click)="handleConfirm()" 
-              class="h-12 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-xl shadow-lg transition active:scale-95 cursor-pointer"
+              class="h-12 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl shadow-lg transition active:scale-95 cursor-pointer"
             >
               ✔ ΚΛΕΙΣΙΜΟ ΒΑΡΔΙΑΣ
             </button>
@@ -97,12 +110,13 @@ export class PosShiftHandoverModalComponent {
   public close = output<void>();
 
   public countedCash = signal<number>(0);
+  public isSubmitting = signal<boolean>(false);
 
   constructor() {
-    // Whenever modal opens, auto-fill countedCash with expectedCash so it's ready to edit or confirm
     effect(() => {
       if (this.isOpen()) {
         this.countedCash.set(this.expectedCash());
+        this.isSubmitting.set(false);
       }
     });
   }
@@ -117,6 +131,8 @@ export class PosShiftHandoverModalComponent {
   }
 
   public handleConfirm(): void {
+    if (this.isSubmitting()) return;
+    this.isSubmitting.set(true);
     this.confirmClose.emit(this.countedCash());
   }
 }

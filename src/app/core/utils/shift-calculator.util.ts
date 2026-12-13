@@ -1,4 +1,4 @@
-import { CashierShift, TransactionRecord, ShiftPaymentSummary } from '../models/market.models';
+import { CashierShift, TransactionRecord, ShiftPaymentSummary, resolveEffectiveVatRate } from '../models/market.models';
 
 export interface VatRateSummary {
   rate: number;
@@ -84,7 +84,7 @@ export function aggregateShiftTransactions(
 
   const validTxs = transactions.filter(tx => {
     const txTime = new Date(tx.timestamp || 0).getTime();
-    const matchStore = !shift.storeId || tx.storeId === shift.storeId;
+    const matchStore = !shift.storeId || !tx.storeId || tx.storeId === shift.storeId;
     const isCancelled = Boolean((tx as any).isCancelled || (tx as any).status === 'cancelled');
     return txTime >= shiftStartTime && matchStore && !isCancelled;
   });
@@ -110,16 +110,30 @@ export function aggregateShiftTransactions(
     } else if (method === 'debit') {
       debitSales += gross;
     } else if (method === 'split') {
-      const splitCash = Number((tx as any).splitCash || (tx as any).splitDetails?.cash || 0);
-      const splitCard = Number((tx as any).splitCard || (tx as any).splitDetails?.card || 0);
+      const splitCash = Number(
+        (tx as any).splitCash ?? (tx as any).splitDetails?.cash ?? tx.cashTendered ?? 0
+      );
+      const splitCard = Number(
+        (tx as any).splitCard ??
+          (tx as any).splitDetails?.card ??
+          Math.max(0, Number((gross - splitCash).toFixed(2)))
+      );
       cashSales += splitCash;
       cardSales += splitCard;
     }
 
+    const isIslandTx = Boolean((tx as any).isIslandVatApplied);
     const items = tx.items || [];
+
     for (const item of items) {
-      const itemRate = Number(item.product?.vatRate ?? 13);
-      const lineGross = Number(item.lineTotal ?? (item.unitPrice ?? 0 * item.quantity));
+      const itemRate = item.product
+        ? resolveEffectiveVatRate(item.product, isIslandTx)
+        : Number((item as any).vatRate ?? 13);
+
+      const rawGross = Number(
+        item.lineTotal ?? ((item.unitPrice ?? 0) * (item.quantity || 1))
+      );
+      const lineGross = item.isRefund ? -Math.abs(rawGross) : rawGross;
       const lineNet = lineGross / (1 + itemRate / 100);
       const lineVat = lineGross - lineNet;
 
@@ -135,14 +149,21 @@ export function aggregateShiftTransactions(
   }
 
   const float = Number(shift.openingFloat || 0);
-  const expectedCashInDrawer = float + cashSales;
+  const cashIn = Number(shift.cashInTotal || 0);
+  const cashOut = Number(shift.cashOutTotal || 0);
+  const expectedCashInDrawer = float + cashSales + cashIn - cashOut;
 
-  const vatBreakdown: VatRateSummary[] = Array.from(vatMap.entries()).map(([rate, vals]) => ({
-    rate,
-    net: parseFloat(vals.net.toFixed(2)),
-    vat: parseFloat(vals.vat.toFixed(2)),
-    gross: parseFloat(vals.gross.toFixed(2))
-  }));
+  const vatBreakdown: VatRateSummary[] = Array.from(vatMap.entries()).map(([rate, vals]) => {
+    const roundedGross = parseFloat(vals.gross.toFixed(2));
+    const roundedNet = parseFloat((roundedGross / (1 + rate / 100)).toFixed(2));
+    const roundedVat = parseFloat((roundedGross - roundedNet).toFixed(2));
+    return {
+      rate,
+      net: roundedNet,
+      vat: roundedVat,
+      gross: roundedGross
+    };
+  });
 
   return {
     shiftId: shift.id,

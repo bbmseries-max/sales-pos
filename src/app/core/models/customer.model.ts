@@ -8,7 +8,7 @@ export interface Customer {
   totalSpent: number;         // Lifetime spend
   totalVisits: number;
   discountRate?: number;      // Fixed VIP discount percentage (e.g. 5 = 5%)
-  
+  isIslandCustomer?: boolean;
   // "Τεφτέρι" / Debit Ledger
   currentDebt?: number;       // Current unpaid debt balance in €
   maxCreditLimit?: number;    // Credit cap (e.g. max 150€)

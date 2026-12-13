@@ -23,6 +23,7 @@ export interface ImportParsedRow {
 
 interface HeaderIndices {
   barcode: number;
+  sku: number;
   name: number;
   category: number;
   price: number;
@@ -147,7 +148,7 @@ export class CatalogImportService {
     let colIndex: HeaderIndices;
     let dataLines: string[];
 
-    if (hasHeader) {
+   if (hasHeader) {
       const headers = this.parseLine(firstLine, delimiter).map(h => stripAccents(h.trim()));
       colIndex = this.mapHeaderIndices(headers);
       dataLines = lines.slice(1);
@@ -155,6 +156,7 @@ export class CatalogImportService {
       // Positional defaults matching the 11-column template when headers are omitted
       colIndex = {
         barcode: 0,
+        sku: -1,
         name: 1,
         category: 2,
         price: 3,
@@ -175,7 +177,10 @@ export class CatalogImportService {
       const cols = this.parseLine(dataLines[i], delimiter);
       if (cols.length === 0 || (cols.length === 1 && !cols[0].trim())) continue;
 
-      const barcode = this.getCol(cols, colIndex.barcode).replace(/\s+/g, '').trim();
+      const rawBarcode = this.getCol(cols, colIndex.barcode).replace(/\s+/g, '').trim();
+      const rawSku = this.getCol(cols, colIndex.sku).replace(/\s+/g, '').trim();
+      const barcode = rawBarcode || rawSku;
+      const sku = rawSku || barcode;
       const name = this.getCol(cols, colIndex.name).trim();
 
       if (!barcode && !name) {
@@ -224,7 +229,7 @@ export class CatalogImportService {
 
       parsedRows.push({
         barcode,
-        sku: barcode,
+        sku,
         name,
         categoryId: inferred.categoryId,
         categoryName: inferred.categoryName,
@@ -369,22 +374,29 @@ export class CatalogImportService {
   }
 
   private mapHeaderIndices(headers: string[]): HeaderIndices {
+    const cleaned = headers.map(h => h.replace(/[^a-zα-ω0-9]/g, ''));
+
     const findIdx = (aliases: string[]): number => {
-      return headers.findIndex(h => aliases.some(a => h.includes(a)));
+      // 1. Exact normalized match first (prevents 'costprice' matching 'price')
+      const exact = cleaned.findIndex(h => aliases.includes(h));
+      if (exact >= 0) return exact;
+      // 2. Substring fallback
+      return cleaned.findIndex(h => aliases.some(a => a.length >= 4 && h.includes(a)));
     };
 
     return {
-      barcode: findIdx(['barcode', 'ean', 'sku', 'κωδικος', 'code']),
-      name: findIdx(['name', 'title', 'περιγραφη', 'ονομα', 'ειδος', 'item']),
-      category: findIdx(['category', 'κατηγορια', 'group', 'τμημα']),
-      price: findIdx(['retailprice', 'price', 'λιανικη', 'τιμη', 'τιμη λιανικης']),
-      wholesale: findIdx(['wholesaleprice', 'wholesale', 'χονδρικη', 'τιμη χονδρικης']),
-      cost: findIdx(['costprice', 'cost', 'purchaseprice', 'κοστος', 'τιμη αγορας', 'αγορα']),
-      vat: findIdx(['vat', 'φπα', 'tax', 'συντελεστης']),
-      stock: findIdx(['stock', 'αποθεμα', 'ποσοτητα', 'qty', 'quantity']),
-      expiry: findIdx(['expiry', 'expire', 'ληξη', 'ημερομηνια ληξης', 'date']),
-      shelf: findIdx(['shelf', 'ραφι', 'θεση', 'location', 'shelflocation']),
-      weighted: findIdx(['weighted', 'ζυγιζομενο', 'scale', 'κιλο', 'kg'])
+      barcode: findIdx(['barcode', 'ean', 'gtin', 'κωδικοςbarcode']),
+      sku: findIdx(['sku', 'κωδικος', 'code', 'κωδικοςειδους']),
+      name: findIdx(['name', 'title', 'περιγραφη', 'ονομα', 'ονομασια', 'ειδος', 'item']),
+      category: findIdx(['category', 'κατηγορια', 'group', 'τμημα', 'ομαδα']),
+      price: findIdx(['retailprice', 'price', 'λιανικη', 'τιμη', 'τιμηλιανικης']),
+      wholesale: findIdx(['wholesaleprice', 'wholesale', 'χονδρικη', 'τιμηχονδρικης']),
+      cost: findIdx(['costprice', 'cost', 'purchaseprice', 'κοστος', 'τιμηαγορας', 'αγορα']),
+      vat: findIdx(['vat', 'vatrate', 'φπα', 'tax', 'συντελεστης', 'συντελεστηςφπα']),
+      stock: findIdx(['stock', 'stockquantity', 'αποθεμα', 'ποσοτητα', 'qty', 'quantity', 'υπολοιπο']),
+      expiry: findIdx(['expiry', 'expirydate', 'expire', 'ληξη', 'ημερομηνιαληξης', 'ημληξης']),
+      shelf: findIdx(['shelf', 'shelflocation', 'ραφι', 'θεση', 'location']),
+      weighted: findIdx(['weighted', 'isweighted', 'ζυγιζομενο', 'scale', 'κιλο', 'kg'])
     };
   }
 
@@ -400,57 +412,42 @@ export class CatalogImportService {
     for (let i = 0; i < line.length; i++) {
       const char = line[i];
       if (char === '"') {
-        inQuotes = !inQuotes;
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
       } else if (char === delimiter && !inQuotes) {
-        values.push(current.trim().replace(/^"|"$/g, ''));
+        values.push(current.trim());
         current = '';
       } else {
         current += char;
       }
     }
-    values.push(current.trim().replace(/^"|"$/g, ''));
+    values.push(current.trim());
     return values;
   }
 
   private parseNumberSafe(raw: string | undefined, fallback = 0): number {
     if (!raw) return fallback;
-    const normalized = raw.replace(/[€$\s]/g, '').replace(',', '.').trim();
-    const num = Number(normalized);
+    let cleaned = raw.replace(/[€$%\s]/g, '').trim();
+    if (!cleaned) return fallback;
+
+    // European format with both thousand dot and decimal comma (e.g., "1.250,50" -> "1250.50")
+    if (cleaned.includes('.') && cleaned.includes(',')) {
+      if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+        cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+      } else {
+        // US format with thousand comma and decimal dot (e.g., "1,250.50" -> "1250.50")
+        cleaned = cleaned.replace(/,/g, '');
+      }
+    } else if (cleaned.includes(',')) {
+      cleaned = cleaned.replace(',', '.');
+    }
+
+    const num = Number(cleaned);
     return Number.isFinite(num) ? num : fallback;
-  }
-
-  /**
-   * Resolves column indices from the header row (case-insensitive, BOM-stripped).
-   * Falls back to standard 11-column positions when no header row is detected.
-   */
-  private resolveColumnMap(firstCols: string[]): { hasHeader: boolean; idx: Record<string, number> } {
-    const cleaned = firstCols.map((c) => c.replace(/^\uFEFF/, '').trim().toLowerCase());
-    const hasHeader = cleaned.some((c) =>
-      ['barcode', 'ean', 'sku', 'κωδικός', 'name', 'όνομα', 'περιγραφή'].includes(c)
-    );
-
-    const findIdx = (aliases: string[], defaultIdx: number): number => {
-      if (!hasHeader) return defaultIdx;
-      const found = cleaned.findIndex((c) => aliases.includes(c));
-      return found >= 0 ? found : -1;
-    };
-
-    return {
-      hasHeader,
-      idx: {
-        barcode: findIdx(['barcode', 'ean', 'sku', 'κωδικός', 'κωδικος'], 0),
-        name: findIdx(['name', 'title', 'product', 'όνομα', 'ονομα', 'περιγραφή', 'περιγραφη'], 1),
-        category: findIdx(['category', 'department', 'κατηγορία', 'κατηγορια', 'τμήμα'], 2),
-        price: findIdx(['retailprice', 'price', 'retail', 'λιανική', 'λιανικη', 'τιμή', 'τιμη'], 3),
-        wholesalePrice: findIdx(['wholesaleprice', 'wholesale', 'χονδρική', 'χονδρικη', 'τιμή χονδρικής'], 4),
-        costPrice: findIdx(['costprice', 'cost', 'purchaseprice', 'αγορά', 'αγορα', 'κόστος'], 5),
-        vat: findIdx(['vat', 'vatrate', 'φπα', 'φ.π.α.', 'φπα %'], 6),
-        stock: findIdx(['stock', 'stockquantity', 'qty', 'απόθεμα', 'αποθεμα', 'ποσότητα'], 7),
-        expire: findIdx(['expirydate', 'expire', 'expiration', 'λήξη', 'ληξη', 'ημ. λήξης'], 8),
-        shelfLocation: findIdx(['shelflocation', 'shelf', 'ράφι', 'ραφι', 'θέση'], 9),
-        isWeighted: findIdx(['isweighted', 'weighted', 'ζυγιζόμενο', 'ζυγιζομενο', 'κιλό'], 10),
-      },
-    };
   }
 
   private normalizeVatSafe(raw: string, fallbackVat: number): number {

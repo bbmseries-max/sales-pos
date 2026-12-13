@@ -98,19 +98,44 @@ export class CatalogImporterComponent implements OnInit {
     const activeCode =
       this.tenantConfig.activeShop()?.code ||
       this.tenantConfig.activeShopCode() ||
-      'mar-market';
+      '';
 
     const csvContent = await this.importService.generateSampleCsv(activeCode, maxRows);
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    // Prepend UTF-8 BOM (\uFEFF) so Microsoft Excel opens Greek letters without mojibake
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = Number.isFinite(maxRows)
-      ? `maranth-pos-sample-${activeCode}.csv`
-      : `maranth-pos-catalog-${activeCode}.csv`;
+      ? `maranth-pos-sample-${activeCode || 'store'}.csv`
+      : `maranth-pos-catalog-${activeCode || 'store'}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  private readFile(file: File): void {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const buffer = e.target?.result as ArrayBuffer;
+      if (!buffer) return;
+
+      let content = '';
+      try {
+        // Strict UTF-8 check (throws if file is Windows-1253 / ISO-8859-7 Greek ANSI)
+        content = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      } catch {
+        // Fallback to Greek Windows-1253 encoding used by Greek Excel & ERPs
+        content = new TextDecoder('windows-1253').decode(buffer);
+      }
+
+      // Strip UTF-8 BOM if present so first column header ('barcode') matches cleanly
+      content = content.replace(/^\uFEFF/, '');
+
+      this.rawText.set(content);
+      this.parseContent();
+    };
+    reader.readAsArrayBuffer(file);
   }
 
   public parseContent(): void {
@@ -137,16 +162,6 @@ export class CatalogImporterComponent implements OnInit {
     if (event.dataTransfer?.files && event.dataTransfer.files[0]) {
       this.readFile(event.dataTransfer.files[0]);
     }
-  }
-
-  private readFile(file: File): void {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const content = (e.target?.result as string) || '';
-      this.rawText.set(content);
-      this.parseContent();
-    };
-    reader.readAsText(file, 'UTF-8');
   }
 
   public async executeImport(): Promise<void> {

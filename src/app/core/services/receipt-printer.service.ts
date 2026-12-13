@@ -102,13 +102,44 @@ export class ReceiptPrinterService {
       )
       .join('');
 
+    const grandTotalNum = Number(tx.grandTotal || tx.totalGross || 0);
     const payMethodRaw = String(tx.paymentMethod || 'CASH').toUpperCase();
+    const isMixedPayment = payMethodRaw === 'MIXED' || payMethodRaw === 'SPLIT';
+
+    const splitCashNum = Number(
+      tx.splitDetails?.cash ?? tx.splitCash ?? tx.cashTendered ?? 0
+    );
+    const splitCardNum = Number(
+      tx.splitDetails?.card ??
+        tx.splitCard ??
+        Math.max(0, Number((grandTotalNum - splitCashNum).toFixed(2)))
+    );
+
     const paymentLabel =
       payMethodRaw === 'CASH'
         ? 'Μετρητά'
-        : payMethodRaw === 'MIXED'
+        : isMixedPayment
         ? 'Μικτή Πληρωμή'
         : 'Κάρτα (EFT-POS)';
+
+    const paymentBreakdownHtml = isMixedPayment
+      ? `
+        <div style="font-size:10px; font-weight:bold; margin-top:2px;">Μικτή Πληρωμή:</div>
+        <div class="flex-between" style="font-size:10px; padding-left:6px;">
+          <span>&bull; Μετρητά:</span>
+          <span>€${splitCashNum.toFixed(2)}</span>
+        </div>
+        <div class="flex-between" style="font-size:10px; padding-left:6px;">
+          <span>&bull; Κάρτα (POS):</span>
+          <span>€${splitCardNum.toFixed(2)}</span>
+        </div>
+      `
+      : `
+        <div class="flex-between" style="font-size:10px;">
+          <span>${paymentLabel}:</span>
+          <span>€${Number(tx.cashTendered || grandTotalNum).toFixed(2)}</span>
+        </div>
+      `;
 
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
@@ -199,12 +230,9 @@ export class ReceiptPrinterService {
 
           <div class="flex-between" style="font-weight:bold; font-size:13px;">
             <span>ΣΥΝΟΛΟ:</span>
-            <span>€${Number(tx.grandTotal || tx.totalGross || 0).toFixed(2)}</span>
+            <span>€${grandTotalNum.toFixed(2)}</span>
           </div>
-          <div class="flex-between" style="font-size:10px;">
-            <span>${paymentLabel}:</span>
-            <span>€${Number(tx.cashTendered || tx.grandTotal || tx.totalGross || 0).toFixed(2)}</span>
-          </div>
+          ${paymentBreakdownHtml}
           ${
             tx.changeDue
               ? `
@@ -297,10 +325,30 @@ export class ReceiptPrinterService {
   /**
    * Driver 2: Silent Thermal ESC/POS via Local Bridge (127.0.0.1:18080)
    */
+  /**
+   * Driver 2: Silent Thermal ESC/POS via Local Bridge (127.0.0.1:18080)
+   */
   private async printViaEscPosBridge(
     tx: any,
     shop: MarketCompanyProfile
   ): Promise<void> {
+    const grandTotalNum = Number(tx.grandTotal || tx.totalGross || 0);
+    const payMethodRaw = String(tx.paymentMethod || 'CASH').toUpperCase();
+    const isMixedPayment = payMethodRaw === 'MIXED' || payMethodRaw === 'SPLIT';
+
+    const splitCashNum = Number(
+      tx.splitDetails?.cash ?? tx.splitCash ?? tx.cashTendered ?? 0
+    );
+    const splitCardNum = Number(
+      tx.splitDetails?.card ??
+        tx.splitCard ??
+        (isMixedPayment
+          ? Math.max(0, Number((grandTotalNum - splitCashNum).toFixed(2)))
+          : payMethodRaw === 'CARD' || payMethodRaw === 'DEBIT'
+          ? grandTotalNum
+          : 0)
+    );
+
     try {
       await firstValueFrom(
         this.escPosBridge.printReceipt({
@@ -311,6 +359,15 @@ export class ReceiptPrinterService {
           receiptNumber: String(tx.localOrderId || tx.id || ''),
           date: new Date(tx.timestamp || Date.now()).toLocaleString('el-GR'),
           paymentMethod: tx.paymentMethod,
+          cashTendered: isMixedPayment
+            ? splitCashNum
+            : Number(tx.cashTendered ?? (payMethodRaw === 'CASH' ? grandTotalNum : 0)),
+          changeDue: Number(tx.changeDue || 0),
+          splitCash: isMixedPayment ? splitCashNum : undefined,
+          splitCard: isMixedPayment ? splitCardNum : undefined,
+          splitDetails: isMixedPayment
+            ? { cash: splitCashNum, card: splitCardNum }
+            : undefined,
           authCode: tx.authCode,
           terminalRrn: tx.terminalRrn,
           items: (tx.items || []).map((it: any) => ({
@@ -319,13 +376,13 @@ export class ReceiptPrinterService {
             price: Number(it.price || 0) * Number(it.quantity || 1),
             vatRate: it.vatRate,
           })),
-          total: Number(tx.grandTotal || tx.totalGross || 0),
+          total: grandTotalNum,
           fiscalMode: tx.fiscalMode,
           signature: tx.signature || tx.fhmSignature,
           mark: tx.mark || tx.mydataMark,
           uid: tx.uid || tx.mydataUid,
           qrUrl: tx.qrUrl || tx.mydataQrUrl,
-        })
+        } as any)
       );
     } catch (err) {
       console.warn('[ESC/POS Bridge] Offline or unreachable, falling back to browser print:', err);

@@ -128,6 +128,7 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   public openingFloatInput = signal<number>(this.tenantConfig.activeShop()?.defaultFloat ?? 50);
   public nextShiftError = signal<string>(''); 
   public selectedShiftCashierId = signal<string>('');
+  public isStartingShift = signal<boolean>(false);
 
   // 3. UI Keypad & Lock State
   public pinInput = signal<string>('');
@@ -654,10 +655,12 @@ public async finalizeSplitPayment(): Promise<void> {
     this.nextShiftFloat.set(isNaN(parsed) ? 0 : parsed);
   }
 
-  public async confirmStartNewShift(): Promise<void> {
-    const pin = this.nextShiftCashierPin().trim();
-    const floatAmt = Number(this.nextShiftFloat()) || 0;
-    const selectedId = this.selectedShiftCashierId();
+  public async confirmStartNewShift(payload?: StartShiftPayload): Promise<void> {
+    if (this.isStartingShift()) return;
+
+    const selectedId = (payload?.cashierId ?? this.selectedShiftCashierId()).trim();
+    const pin = (payload?.pin ?? this.nextShiftCashierPin()).trim();
+    const floatAmt = Number(payload?.openingFloat ?? this.nextShiftFloat()) || 0;
 
     if (!selectedId) {
       this.nextShiftError.set('Παρακαλώ επιλέξτε ταμία.');
@@ -669,19 +672,25 @@ public async finalizeSplitPayment(): Promise<void> {
       return;
     }
 
-    // Pass the selected cashier ID explicitly so it logs in the chosen user
-    const res = await this.shiftService.loginCashierById(selectedId, pin, floatAmt);
+    this.isStartingShift.set(true);
+    this.nextShiftError.set('');
 
-    if (res.success) {
-      this.showNewShiftModal.set(false);
-      this.selectedShiftCashierId.set('');
-      this.nextShiftCashierPin.set('');
-      this.nextShiftError.set('');
-      this.flashFeedback(`✔ Η βάρδια άνοιξε με μαγιά €${floatAmt.toFixed(2)}`, 'success');
-      this.focusBarcodeInput();
-    } else {
-      this.nextShiftError.set(res.message || 'Λανθασμένο PIN.');
-      this.nextShiftCashierPin.set('');
+    try {
+      const res = await this.shiftService.loginCashierById(selectedId, pin, floatAmt);
+
+      if (res.success) {
+        this.showNewShiftModal.set(false);
+        this.selectedShiftCashierId.set('');
+        this.nextShiftCashierPin.set('');
+        this.nextShiftError.set('');
+        this.flashFeedback(`✔ Η βάρδια άνοιξε με μαγιά €${floatAmt.toFixed(2)}`, 'success');
+        this.focusBarcodeInput();
+      } else {
+        this.nextShiftError.set(res.message || 'Λανθασμένο PIN.');
+        this.nextShiftCashierPin.set('');
+      }
+    } finally {
+      this.isStartingShift.set(false);
     }
   }
 
@@ -1922,6 +1931,9 @@ public async handleForceCatalogPull(): Promise<void> {
 
   public handleCustomerSelected(cust: Customer): void {
     this.activeCustomer.set(cust);
+    this.cart.isIslandBuyer.set(
+      Boolean((cust as any)?.isIslandCustomer || (cust as any)?.isIslandVat)
+    );
 
     if (typeof (this.cart as any).setCustomer === 'function') {
       (this.cart as any).setCustomer(cust);

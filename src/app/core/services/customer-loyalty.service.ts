@@ -38,7 +38,8 @@ export class CustomerLoyaltyService {
   public async quickRegisterCustomer(
     phone: string, 
     name: string, 
-    afm?: string
+    afm?: string,
+    isIslandCustomer = false
   ): Promise<Customer> {
     const cleanPhone = phone.trim();
     const cleanAfm = afm ? afm.trim() : undefined;
@@ -64,6 +65,7 @@ export class CustomerLoyaltyService {
       phone: cleanPhone,
       afm: cleanAfm || '',
       name: name.trim() || 'Πελάτης Λιανικής',
+      isIslandCustomer,
       loyaltyPoints: 10, // 10 Welcome points
       totalSpent: 0,
       totalVisits: 0,

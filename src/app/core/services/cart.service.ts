@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { marketDb } from '../db/market-db';
 import { CashierShiftService } from './cashier-shift.service';
-import { CartItem, Product, TransactionRecord } from '../models/market.models';
+import { CartItem, Product, TransactionRecord, resolveEffectiveVatRate } from '../models/market.models';
 import { EftTerminalService } from './eft-terminal.service';
 import { EscPosPrinterService } from './esc-pos-printer.service';
 import { MarketCatalogService } from './market-catalog.service';
@@ -14,7 +14,7 @@ export class CartService {
   private catalogService = inject(MarketCatalogService);
   private scaleService = inject(ScaleBarcodeService);
   private printerService = inject(EscPosPrinterService);
-  private eftService = inject(EftTerminalService);
+  //private eftService = inject(EftTerminalService);
   public cartDiscountPercent = signal<number>(0);
   private shiftService = inject(CashierShiftService);
   private myDataService = inject(MyDataService);
@@ -26,6 +26,7 @@ export class CartService {
   public items = signal<CartItem[]>([]);
   public isRefundMode = signal<boolean>(false);
   public lastProcessedReceipt = signal<TransactionRecord | null>(null);
+  public isIslandBuyer = signal<boolean>(false);
 
   // Computed Totals & Greek VAT Breakdown (Tier-Aware: Retail vs. Wholesale)
   public grandTotal = computed(() => {
@@ -68,6 +69,14 @@ export class CartService {
     }
     return Number(product.price || 0);
   }
+
+  public isIslandVatActive = computed(() =>
+  Boolean(this.tenantConfig.activeShop()?.['isIslandVatRegime'] || this.isIslandBuyer())
+);
+
+public getItemVatRate(product: Product): number {
+  return resolveEffectiveVatRate(product, this.isIslandVatActive());
+}
 
   public setPriceTier(tier: 'RETAIL' | 'WHOLESALE'): void {
     if (this.priceTier() === tier) return;
@@ -154,6 +163,7 @@ export class CartService {
     this.cartDiscountPercent.set(0);
     this.isRefundMode.set(false);
     this.priceTier.set('RETAIL');
+    this.isIslandBuyer.set(false);
   }
 
   public increaseQuantity(productId: string | number, delta = 1): boolean {
