@@ -130,8 +130,7 @@ export class CatalogImporterComponent implements OnInit {
       }
 
       // Strip UTF-8 BOM if present so first column header ('barcode') matches cleanly
-      content = content.replace(/^\uFEFF/, '');
-
+      content = content.replace(/^\uFEFF/, '').replace(/\u0000/g, '');
       this.rawText.set(content);
       this.parseContent();
     };

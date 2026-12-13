@@ -295,12 +295,15 @@ export class CatalogImportService {
    * Unwraps lines where Excel wrapped the entire CSV row in outer double quotes:
    * e.g. `"5206677889900,SKU-013,Σακούλα,...,""0,09"",""0,03"",24..."`
    */
-  private unwrapExcelOuterQuotes(line: string): string {
+  private unwrapExcelOuterQuotes(rawLine: string): string {
+    const line = rawLine.trim();
+    
     if (line.length < 2 || !line.startsWith('"') || !line.endsWith('"')) {
       return line;
     }
 
-    // Check if the opening quote at index 0 closes ONLY at the final character
+    // Walk quotes: if the quote at index 0 stays open until the very last char,
+    // Excel wrapped the entire row as a single quoted string.
     let inQuotes = false;
     for (let i = 0; i < line.length; i++) {
       if (line[i] === '"') {
@@ -308,16 +311,15 @@ export class CatalogImportService {
           i++; // skip escaped ""
         } else {
           inQuotes = !inQuotes;
-          // If quotes closed before the very last character, this is a normal multi-column row
           if (!inQuotes && i < line.length - 1) {
+            // Quote closed mid-line -> normal multi-column CSV row
             return line;
           }
         }
       }
     }
 
-    // Entire line was wrapped in one outer quote pair -> unwrap and unescape "" -> "
-    return line.slice(1, -1).replace(/""/g, '"');
+    return line.slice(1, -1).replace(/""/g, '"').trim();
   }
 
   public async commitImport(
@@ -558,5 +560,5 @@ export class CatalogImportService {
     if (num > 0 && num < 1) return Math.round(num * 100);        // 0.13 -> 13
     const rounded = Math.round(num);
     return [0, 4, 6, 9, 13, 17, 24].includes(rounded) ? rounded : fallbackVat; 
-   }
+   }      
 }

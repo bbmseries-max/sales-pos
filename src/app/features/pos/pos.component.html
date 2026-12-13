@@ -701,7 +701,7 @@
   [isOpen]="showNewShiftModal() || shiftService.terminalState() === 'SHIFT_REQUIRED'"
   [cashiers]="shiftService.allCashiers()"
   [preselectedCashierId]="shiftService.currentCashier()?.id || ''"
-  [defaultFloat]="tenantConfig.activeShop()?.defaultFloat ?? 50"
+  [defaultFloat]="tenantConfig.activeShop().defaultFloat ?? 50"
   [errorMessage]="nextShiftError()"
   (startShift)="confirmStartNewShift($event)"
   (lockTerminal)="showNewShiftModal.set(false); shiftService.lockTerminal()"

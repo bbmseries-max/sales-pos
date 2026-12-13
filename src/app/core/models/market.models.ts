@@ -130,43 +130,54 @@ export const SUPERMARKET_DEPARTMENTS: MasterCategory[] = [
  * Normalizes any date input (Firestore Timestamp, DD/MM/YYYY, DD.MM.YYYY, DD-MM-YY, ISO)
  * into strict 'YYYY-MM-DD' without UTC day-shift bugs.
  */
-export function normalizeDateToInput(raw: any): string | undefined {
+export function normalizeDateToInput(raw: unknown): string | undefined {
   if (!raw) return undefined;
 
-  // 1. Firestore Timestamp objects { seconds, nanoseconds } or toDate()
+  // Handle Firestore Timestamp objects ({ seconds, nanoseconds } or .toDate())
   if (typeof raw === 'object') {
-    if (typeof raw.toDate === 'function') {
-      const d = raw.toDate();
-      return isNaN(d.getTime()) ? undefined : d.toISOString().split('T')[0];
+    const asAny = raw as any;
+    if (typeof asAny.toDate === 'function') {
+      const d: Date = asAny.toDate();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
-    if ('seconds' in raw) {
-      const d = new Date(Number(raw.seconds) * 1000);
-      return isNaN(d.getTime()) ? undefined : d.toISOString().split('T')[0];
+    if (typeof asAny.seconds === 'number') {
+      const d = new Date(asAny.seconds * 1000);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
   }
 
-  const str = String(raw).trim();
-  if (!str || str === 'null' || str === 'undefined' || str === '0') return undefined;
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(2, '0')}-${String(raw.getDate()).padStart(2, '0')}`;
+  }
 
-  // 2. ISO date prefix first (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss...)
-  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const s = String(raw).trim();
+  if (!s) return undefined;
+
+  // 1. Already ISO YYYY-MM-DD (or ISO timestamp YYYY-MM-DDTHH:mm:ss...)
+  const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (isoMatch) {
-    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    const [, y, m, d] = isoMatch;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
 
-  // 3. European / Greek Excel formats: DD/MM/YYYY, DD.MM.YYYY, DD-MM-YYYY (and 2-digit YY)
-  const dmyMatch = str.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/);
-  if (dmyMatch) {
-    const day = dmyMatch[1].padStart(2, '0');
-    const month = dmyMatch[2].padStart(2, '0');
-    const year = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
-    return `${year}-${month}-${day}`;
+  // 2. Greek / European full year: DD/MM/YYYY, DD.MM.YYYY, DD-MM-YYYY
+  const dmyFull = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if (dmyFull) {
+    const [, d, m, y] = dmyFull;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
 
-  // 4. Fallback for other parseable date strings
-  const d = new Date(str);
-  if (!isNaN(d.getTime())) {
-    return d.toISOString().split('T')[0];
+  // 3. Greek / Excel 2-digit year: DD/MM/YY, DD.MM.YY, DD-MM-YY (e.g. 25/01/27 -> 2027-01-25)
+  const dmyShort = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2})$/);
+  if (dmyShort) {
+    const [, d, m, yy] = dmyShort;
+    return `20${yy}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+
+  // 4. Fallback native Date parse using LOCAL calendar getters (never .toISOString())
+  const parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
   }
 
   return undefined;
