@@ -174,9 +174,13 @@ export function normalizeDateToInput(raw: unknown): string | undefined {
     return `20${yy}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
 
-  // 4. Fallback native Date parse using LOCAL calendar getters (never .toISOString())
+  // 4. Reject pure numbers / short tokens so V8 never turns "1" or "6" into 2001-01-01 (31/12/2000)
+  if (/^\d+$/.test(s) || s.length < 6) {
+    return undefined;
+  }
+
   const parsed = new Date(s);
-  if (!isNaN(parsed.getTime())) {
+  if (!isNaN(parsed.getTime()) && parsed.getFullYear() >= 2000) {
     return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
   }
 

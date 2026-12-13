@@ -93,8 +93,9 @@ export class LegacyMigrationService {
       }
     }
 
-    // Validate against legal Greek VAT rates (0, 6, 13, 24)
-    const hasValidExplicitVat = parsedVat !== null && [0, 6, 13, 24].includes(parsedVat);
+    // 1. Validate against all 7 Greek VAT rates (Mainland 24/13/6% + Island 17/9/4% + 0%)
+    const hasValidExplicitVat =
+      parsedVat !== null && [0, 4, 6, 9, 13, 17, 24].includes(parsedVat);
 
     // 2. Resolve Department & fallback VAT
     // Ignore generic legacy categoryName ("Γενικά Τρόφιμα") so product name keywords can lift it into a specific department
@@ -121,12 +122,18 @@ export class LegacyMigrationService {
       warnings.push(`ΦΠΑ "${rawTax ?? 'κενό'}" → ${inferred.vatRate}%`);
     }
 
-    // 3. Prices & Cost (ignore legacy afterTaxRate gross field; keep net costPrice & purchasePrice)
-    const price = Number((parseFloat(String(raw['price'] ?? 0)) || 0).toFixed(2));
+    // 3. Prices & Cost (comma-decimal safe)
+    const parseCleanFloat = (val: unknown, fallback = 0): number => {
+      if (val === undefined || val === null) return fallback;
+      const num = parseFloat(String(val).replace(/[€$\s]/g, '').replace(',', '.'));
+      return Number.isFinite(num) ? num : fallback;
+    };
+
+    const price = Number(parseCleanFloat(raw['price'], 0).toFixed(2));
     const rawCost = raw['costPrice'] ?? raw['purchasePrice'] ?? raw['wholesalePrice'];
     const costPrice =
       rawCost !== undefined && rawCost !== null && String(rawCost).trim() !== ''
-        ? Number((parseFloat(String(rawCost)) || 0).toFixed(2))
+        ? Number(parseCleanFloat(rawCost, 0).toFixed(2))
         : Number((price * 0.7).toFixed(2));
 
     if (price <= 0) {
@@ -134,16 +141,13 @@ export class LegacyMigrationService {
     }
 
     // 4. Stock & Weighted flag
-    const stockQuantity = parseFloat(String(raw['stockQuantity'] ?? raw['stock'] ?? 0)) || 0;
+    const stockQuantity = parseCleanFloat(raw['stockQuantity'] ?? raw['stock'], 0);
     const isWeighted =
       Boolean(raw['isWeighted']) || /^2[89]\d{11}$/.test(barcode);
 
-    // 5. Genuine Expiry Date ONLY — never fall back to statusDate (which is the legacy status timestamp)
-    const rawExpireInput = String(
-      raw['expire'] ?? raw['expireDate'] ?? raw['expiryDate'] ?? ''
-    ).trim();
-    const parsedExpire = rawExpireInput ? normalizeDateToInput(rawExpireInput) : '';
-    const cleanExpire = parsedExpire || undefined;
+    // 5. Genuine Expiry Date ONLY — pass raw value (supports Firestore Timestamp, Date, ISO, DD/MM/YYYY)
+    const rawExpireValue = raw['expire'] ?? raw['expireDate'] ?? raw['expiryDate'];
+    const cleanExpire = normalizeDateToInput(rawExpireValue) || undefined;
 
     // 6. Active flag reconciliation (re-activates items with isActive: false when status === "Active")
     const statusStr = String(raw['status'] || '').trim().toLowerCase();
